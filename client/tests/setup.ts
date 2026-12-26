@@ -1,5 +1,30 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect } from 'vitest';
+import { BACKEND, server } from './server';
 
-afterEach(cleanup);
+// The test browser has no light or dark mode of its own.
+window.matchMedia = (query) =>
+  Object.assign(new EventTarget(), { matches: false, media: query }) as MediaQueryList;
+
+const requested: string[] = [];
+
+beforeAll(() => {
+  // A call without a prepared answer fails instead of reaching the network.
+  server.listen({ onUnhandledFrame: 'error' });
+  server.events.on('request:start', ({ request }) => {
+    requested.push(new URL(request.url).origin);
+  });
+});
+
+/** After every test: the app must have called no address other than its own backend. */
+afterEach(() => {
+  cleanup();
+  server.resetHandlers();
+  sessionStorage.clear();
+  localStorage.clear();
+  const origins = new Set(requested.splice(0));
+  expect([...origins].filter((origin) => origin !== BACKEND)).toEqual([]);
+});
+
+afterAll(() => server.close());

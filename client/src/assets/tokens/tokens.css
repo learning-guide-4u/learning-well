@@ -1,0 +1,32 @@
+/* Lumi design tokens. Use these variables; do not copy hex values.
+   Dark mode: add class "theme-dark" to the root element. */
+:root{
+  --p50:#F0FBF9;--p100:#DDF4F1;--p200:#BDE9E4;--p300:#8FD9D1;--p400:#5CC7BD;--p500:#3FB8AE;--p600:#2A9A91;--p700:#1D766F;--p800:#165A55;
+  --bg-base:#F3F8F8;--bg-surface:#FFFFFF;--bg-elevated:#FFFFFF;--bg-sunken:#E9F1F1;--bg-input:#FFFFFF;
+  --border:#DCE6E6;--border-strong:#C2D3D3;--text:#142428;--text-2:#475F65;--text-3:#62797F;
+  --primary:#5CC7BD;--primary-hover:#4BBDB2;--primary-ink:#06302D;--primary-soft:#DDF4F1;--primary-text:#1D766F;--focus:#2A9A91;
+  --ai:#8F7CF0;--ai-soft:#ECE8FF;--ai-text:#4B3AB0;
+  --shadow-1:0 1px 2px rgba(20,60,60,.06),0 1px 1px rgba(20,60,60,.04);
+  --shadow-2:0 2px 6px rgba(20,60,60,.08),0 1px 2px rgba(20,60,60,.05);
+  --shadow-3:0 8px 20px rgba(20,60,60,.10),0 2px 6px rgba(20,60,60,.06);
+  --shadow-4:0 18px 40px rgba(20,60,60,.14),0 4px 10px rgba(20,60,60,.08);
+}
+.theme-dark{
+  --bg-base:#0C1416;--bg-surface:#132023;--bg-elevated:#1A2A2E;--bg-sunken:#0F191B;--bg-input:#132023;
+  --border:#24373B;--border-strong:#34494E;--text:#E7F2F2;--text-2:#A4BCBF;--text-3:#84A0A4;
+  --primary:#6FD3C9;--primary-hover:#86DDD4;--primary-ink:#04211F;--primary-soft:rgba(111,211,201,.14);--primary-text:#8FE3DA;--focus:#6FD3C9;
+  --ai:#A898F5;--ai-soft:rgba(168,152,245,.16);--ai-text:#C7BDFA;
+  --shadow-1:0 1px 2px rgba(0,0,0,.35);--shadow-2:0 2px 6px rgba(0,0,0,.4);--shadow-3:0 8px 20px rgba(0,0,0,.45);--shadow-4:0 18px 40px rgba(0,0,0,.55);
+}
+.s-running{--sb:#DDEFFB;--sf:#1E5A85;--sd:#6FB4E3}.s-queued{--sb:#ECEFF3;--sf:#434C5C;--sd:#9AA5B4}.s-dry{--sb:#ECE8FF;--sf:#4B3AB0;--sd:#8F7CF0}
+.theme-dark .s-running{--sb:rgba(111,180,227,.16);--sf:#A9D4F3}.theme-dark .s-queued{--sb:rgba(154,165,180,.16);--sf:#C3CBD6}.theme-dark .s-dry{--sb:rgba(168,152,245,.18);--sf:#C7BDFA}
+
+:root{
+  --font:Inter,system-ui,"Segoe UI",Roboto,sans-serif;
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;
+  --radius-sm:6px;--radius-md:8px;--radius-lg:10px;--radius-xl:12px;--radius-2xl:16px;
+  --dur-instant:80ms;--dur-quick:140ms;--dur-base:220ms;--dur-slow:320ms;
+  --success-soft:#DDF5E7;--success-text:#145C3B;--error-soft:#FFE0E3;--error-text:#9A2536;--warn-soft:#FFF1D6;--warn-text:#7A4F00;--info-soft:#DDEFFB;--info-text:#1E5A85;
+}
+.theme-dark{--success-soft:rgba(95,203,147,.16);--success-text:#9BE3BF;--error-soft:rgba(242,128,142,.16);--error-text:#F8AAB4;--warn-soft:rgba(245,185,74,.16);--warn-text:#F6D391;--info-soft:rgba(111,180,227,.16);--info-text:#A9D4F3}
+@media (prefers-reduced-motion:reduce){:root{--dur-instant:0ms;--dur-quick:0ms;--dur-base:0ms;--dur-slow:0ms}}

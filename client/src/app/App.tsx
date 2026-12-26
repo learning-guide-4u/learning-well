@@ -1,5 +1,29 @@
-import { HomePage } from '@/pages/HomePage';
+import { lazy } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { AppFrame } from '@/pages/AppFrame/AppFrame';
+import { ConnectPage } from '@/pages/ConnectPage/ConnectPage';
+import { HomePage } from '@/pages/HomePage/HomePage';
+import { useAppSelector } from '@/store/store';
+
+// Loaded when first opened, so that the first screen stays fast.
+const SettingsPage = lazy(() => import('@/pages/SettingsPage/SettingsPage'));
 
 export function App() {
-  return <HomePage />;
+  return (
+    <Routes>
+      <Route path="/connect" element={<ConnectPage />} />
+      <Route element={<ConnectedArea />}>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+/** Sends the user to the connect screen until they have signed in. */
+function ConnectedArea() {
+  const isSignedIn = useAppSelector((state) => state.connection.isSignedIn);
+  const { pathname } = useLocation();
+  return isSignedIn ? <AppFrame /> : <Navigate to="/connect" replace state={{ from: pathname }} />;
 }

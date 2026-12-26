@@ -1,0 +1,17 @@
+.card {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-surface);
+  font-size: 12.5px;
+  line-height: 19px;
+
+  h2 {
+    font-size: 14px;
+    line-height: 22px;
+  }
+}

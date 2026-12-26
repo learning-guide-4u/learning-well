@@ -1,0 +1,30 @@
+.field {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.label {
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+.required {
+  color: var(--error-text);
+}
+
+.help,
+.error {
+  font-size: 12.5px;
+  line-height: 19px;
+}
+
+.help {
+  color: var(--text-3);
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--error-text);
+}

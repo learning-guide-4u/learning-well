@@ -31,8 +31,23 @@ The components follow atomic design.
 | `hooks`, `utils`, `types` | Shared code | |
 | `styles`, `assets` | Design tokens, icons and images | |
 
+Each component has its own folder with its code and its styles, such as `Button/Button.tsx` and
+`Button/Button.module.scss`.
+
 A component may only import from levels below it. Atoms, molecules, organisms and templates get
 data through props. Only pages connect to the API or the store.
+
+### Rules
+
+- **Backend calls:** only `api/request.ts` sends requests. Add new calls to `api/lumiApi.ts`.
+- **Session:** read it only through `api/session.ts`. Never put it, or the API token, in the store, an
+  address or a log.
+- **Icons and images:** use the files in `assets`, such as `<Icon name="calendar" />`. Do not paste
+  SVG code into components.
+- **Colours, spacing and timing:** use the variables in `assets/tokens/tokens.css`.
+
+If the client tests stop with "failed to find the runner", the terminal opened the folder with a
+lower-case drive letter. Run `cd C:\` and then open the project folder again with a capital `C:`.
 
 ## Git workflow
 
@@ -40,9 +55,11 @@ data through props. Only pages connect to the API or the store.
 |---|---|
 | `main` | Completed milestones only, each with a tag such as `m1` |
 | `dev` | Finished features for the current milestone |
-| `feat/...` | One feature, created from `dev` |
+| `feat/...` | One milestone or feature, created from `dev` |
 
-1. Create a branch from `dev`, such as `feat/m1-settings`.
+Small fixes to documents or settings may go directly on `dev`.
+
+1. Create a branch from `dev`, such as `feat/m1-foundation`.
 2. Make small commits, each with one purpose.
 3. Run the checks, then merge the branch into `dev` with `--no-ff` and delete it.
 4. When a milestone is complete and all checks pass on `dev`, merge `dev` into `main` with `--no-ff`

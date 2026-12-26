@@ -1,0 +1,80 @@
+"""Handles what every API request needs: a record, a time limit and a safe answer to a crash."""
+
+import asyncio
+import logging
+
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from app.api.errors import ErrorCode, error_response
+from app.core.observability import recorder
+from app.core.settings import SettingsStore
+
+API_PREFIX = "/api/"
+RUN_ID_HEADER = "X-Run-Id"
+
+logger = logging.getLogger(__name__)
+
+
+def _describe_action(scope: Scope) -> str:
+    """Name the function that answered, because the address itself can hold private text."""
+    endpoint = scope.get("endpoint")
+    if endpoint is None:
+        return "unknown"
+    return f"{endpoint.__module__.removeprefix('app.api.')}.{endpoint.__name__}"
+
+
+class RequestMiddleware:
+    """Record each API request as one run, and stop it if it takes too long to answer."""
+
+    def __init__(self, app: ASGIApp, store: SettingsStore) -> None:
+        self._app = app
+        self._store = store
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith(API_PREFIX):
+            await self._app(scope, receive, send)
+            return
+
+        seconds = self._store.current.request_timeout_seconds
+        limit = asyncio.timeout(seconds)
+        status: int | None = None
+        run_id = ""
+
+        async def send_and_note(message: Message) -> None:
+            nonlocal status
+            if message["type"] == "http.response.start":
+                status = message["status"]
+                limit.reschedule(None)  # The limit is for the start of the answer only.
+                message["headers"] = [
+                    *message.get("headers", []),
+                    (RUN_ID_HEADER.lower().encode(), run_id.encode()),
+                ]
+            await send(message)
+
+        try:
+            with recorder.run("request", method=scope["method"]) as run:
+                run_id = str(run.run_id)
+                try:
+                    async with limit:
+                        await self._app(scope, receive, send_and_note)
+                except Exception as error:
+                    if limit.expired():
+                        logger.warning("A request took longer than %d seconds", seconds)
+                    else:
+                        logger.error("A request failed", exc_info=error)
+                    raise
+                finally:
+                    run.add(action=_describe_action(scope))
+                    if status is not None:
+                        run.add(http_status=status)
+        except Exception:
+            if status is not None:
+                raise  # Part of the answer is already sent, so the connection must be cut.
+            if limit.expired():
+                message = f"This took longer than {seconds} seconds, so Lumi stopped waiting."
+                answer = error_response(504, ErrorCode.TIMED_OUT, message, run_id=run_id)
+            else:
+                message = "Something went wrong in Lumi. The log has the details."
+                answer = error_response(500, ErrorCode.INTERNAL, message, run_id=run_id)
+            answer.headers[RUN_ID_HEADER] = run_id
+            await answer(scope, receive, send)

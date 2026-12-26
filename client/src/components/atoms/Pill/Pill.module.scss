@@ -1,0 +1,38 @@
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 99px;
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: currentColor;
+}
+
+.neutral {
+  background: var(--bg-sunken);
+  color: var(--text-2);
+}
+
+.success {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.warning {
+  background: var(--warn-soft);
+  color: var(--warn-text);
+}
+
+.error {
+  background: var(--error-soft);
+  color: var(--error-text);
+}

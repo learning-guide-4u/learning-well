@@ -1,0 +1,131 @@
+import { Suspense } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import type { Tone } from '@/components/atoms/Pill/Pill';
+import { Banner, type Problem } from '@/components/molecules/Banner/Banner';
+import type { NavItem } from '@/components/organisms/NavRail/NavRail';
+import { StatusMenu } from '@/components/organisms/StatusMenu/StatusMenu';
+import { AppShell } from '@/components/templates/AppShell/AppShell';
+import { useBackendMonitor } from '@/hooks/useBackendMonitor';
+import type { ConnectionStatus } from '@/store/connectionSlice';
+import { disconnect, useAppDispatch, useAppSelector } from '@/store/store';
+import { shortAddress } from '@/utils/connection';
+import { formatTime } from '@/utils/formatTime';
+import { describeSetting } from '@/utils/settings';
+
+/** Only areas that work. Each milestone adds its own. */
+const NAVIGATION: NavItem[][] = [
+  [{ path: '/', label: 'Home', icon: 'sparkles' }],
+  [{ path: '/settings', label: 'Settings', icon: 'settings' }],
+];
+
+const PILLS: Record<ConnectionStatus, [Tone, string]> = {
+  connecting: ['neutral', 'Connecting…'],
+  connected: ['success', 'Connected'],
+  reconnecting: ['warning', 'Reconnecting…'],
+  token_rejected: ['warning', 'Token rejected'],
+  session_expired: ['warning', 'Session ended'],
+  unreachable: ['error', 'Not reachable'],
+};
+
+/** Connects the app frame to the backend's state. The current screen appears inside it. */
+export function AppFrame() {
+  const dispatch = useAppDispatch();
+  const { pathname } = useLocation();
+  const { address, reachableSince } = useAppSelector((state) => state.connection);
+  const { connection, status, isChecking, checkNow } = useBackendMonitor();
+  const page = NAVIGATION.flat().find(({ path }) => path === pathname);
+
+  const problems: Problem[] = []; // The most serious first.
+  if (connection === 'unreachable') {
+    problems.push({
+      id: 'unreachable',
+      tone: 'error',
+      icon: 'wifi-off',
+      title: 'Backend not reachable.',
+      message: 'Retrying every 5 s.',
+      action: { label: 'Retry now', onClick: checkNow },
+    });
+  }
+  if (connection === 'token_rejected') {
+    problems.push({
+      id: 'token',
+      tone: 'warning',
+      icon: 'key-round',
+      title: 'Token rejected.',
+      message: 'It may have changed.',
+      action: { label: 'Update token', onClick: () => dispatch(disconnect()) },
+    });
+  }
+  if (connection === 'session_expired') {
+    problems.push({
+      id: 'session',
+      tone: 'warning',
+      icon: 'key-round',
+      title: 'Your session has ended.',
+      message: 'Sign in again with your access token.',
+      action: { label: 'Sign in', onClick: () => dispatch(disconnect()) },
+    });
+  }
+  if (status && !status.llm_key_present) {
+    problems.push({
+      id: 'llm-key',
+      tone: 'warning',
+      icon: 'key-round',
+      title: 'The LLM key is missing.',
+      message:
+        'Add your key to the backend’s .env file and restart it. Chats will not work until then.',
+      steps: [
+        'Open the .env file in the .lumi folder of your home folder.',
+        'Add one line with your key, such as OPENAI_API_KEY=… (or ANTHROPIC_API_KEY, GOOGLE_API_KEY).',
+        'Restart the backend.',
+      ],
+    });
+  }
+  if (status?.settings_problem) {
+    problems.push({
+      id: 'settings-file',
+      tone: 'warning',
+      icon: 'triangle-alert',
+      title: 'The settings file has a mistake, so the last good values are used.',
+      message: status.settings_problem,
+    });
+  }
+  if (status && status.waiting_for_restart.length > 0) {
+    const names = status.waiting_for_restart.map((name) => describeSetting(name).label);
+    problems.push({
+      id: 'restart',
+      tone: 'warning',
+      icon: 'rotate-ccw',
+      title: 'Restart the backend to apply your changes.',
+      message: `Waiting: ${names.join(', ')}.`,
+    });
+  }
+
+  const [first] = problems;
+  const [tone, connectionLabel] = PILLS[connection];
+  const isKeyMissing = connection === 'connected' && status?.llm_key_present === false;
+  const since = reachableSince === null ? '' : ` · connected since ${formatTime(reachableSince)}`;
+
+  return (
+    <AppShell
+      title={page?.label ?? 'Lumi'}
+      navigation={NAVIGATION}
+      status={
+        <StatusMenu
+          tone={isKeyMissing ? 'warning' : tone}
+          label={isKeyMissing ? 'LLM key missing' : connectionLabel}
+          address={connection === 'connected' && !isKeyMissing ? shortAddress(address) : undefined}
+          details={shortAddress(address) + (connection === 'connected' ? since : '')}
+          problems={problems}
+          isChecking={isChecking}
+          onCheck={checkNow}
+        />
+      }
+      banner={first && <Banner key={first.id} problem={first} />}
+    >
+      <Suspense>
+        <Outlet />
+      </Suspense>
+    </AppShell>
+  );
+}

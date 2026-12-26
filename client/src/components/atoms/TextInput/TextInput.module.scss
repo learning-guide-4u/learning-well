@@ -1,0 +1,49 @@
+.box {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-input);
+  color: var(--text);
+
+  &:focus-within:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  &:has(input[aria-invalid='true']) {
+    border-color: var(--error-text);
+    background: var(--error-soft);
+    color: var(--error-text);
+  }
+
+  &:has(input:read-only) {
+    background: var(--bg-sunken);
+    color: var(--text-2);
+  }
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+
+  &:focus-visible {
+    outline: 0; // The box shows the focus ring.
+  }
+
+  // Edge adds its own show button to password boxes. Lumi has one already.
+  &::-ms-reveal {
+    display: none;
+  }
+}
+
+.path {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
