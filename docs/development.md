@@ -36,14 +36,19 @@ data through props. Only pages connect to the API or the store.
 
 ## Git workflow
 
-`main` always works. Nothing is committed to it directly.
+| Branch | Purpose |
+|---|---|
+| `main` | Completed milestones only, each with a tag such as `m1` |
+| `dev` | Finished features for the current milestone |
+| `feat/...` | One feature, created from `dev` |
 
-1. Create a branch from `main`, such as `feat/m1-settings`.
-2. Make small commits, each with one purpose and passing checks.
-3. Run `python scripts/verify.py --update` after staging, then commit `scripts/files.txt`.
-4. Push the branch, open a pull request, review it and merge with a merge commit.
-5. Delete the branch.
-6. When a milestone is complete, tag `main`, such as `m1`.
+1. Create a branch from `dev`, such as `feat/m1-settings`.
+2. Make small commits, each with one purpose.
+3. Run the checks, then merge the branch into `dev` with `--no-ff` and delete it.
+4. When a milestone is complete and all checks pass on `dev`, merge `dev` into `main` with `--no-ff`
+   and tag it.
+
+After changing tracked files, run `python scripts/verify.py --update` and commit `scripts/files.txt`.
 
 Branch prefixes are `feat/`, `fix/`, `docs/`, `test/` and `chore/`.
 
