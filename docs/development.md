@@ -48,8 +48,6 @@ data through props. Only pages connect to the API or the store.
 4. When a milestone is complete and all checks pass on `dev`, merge `dev` into `main` with `--no-ff`
    and tag it.
 
-After changing tracked files, run `python scripts/verify.py --update` and commit `scripts/files.txt`.
-
 Branch prefixes are `feat/`, `fix/`, `docs/`, `test/` and `chore/`.
 
 Commit messages follow `type(scope): summary`, such as `feat(server): add layered settings`.
