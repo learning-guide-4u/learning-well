@@ -61,3 +61,38 @@ To check the integrity of the project files, run `python scripts/verify.py` from
 It lists any file that is missing, different or unexpected.
 
 See [docs/development.md](docs/development.md) for the folder structure and Git workflow.
+
+mkdir lumi; cd lumi; git init -b main
+git config user.name "Your Name"
+git config user.email "your-email"
+mkdir docs, scripts, server\tests, client\tests
+"api\v1","core","models","repositories","schemas","services" | % { mkdir "server\app\$_" }
+"api","app","assets","hooks","pages","store","styles","types","utils" | % { mkdir "client\src\$_" }
+"atoms","molecules","organisms","templates" | % { mkdir "client\src\components\$_" }
+
+
+git add -A
+git commit -m "chore: initialise repository"
+git switch -c dev
+git switch -c chore/project-setup
+
+
+Copy the rest, one commit per group
+
+Copy these files	Then commit with
+server/ (5): requirements.txt, requirements-dev.txt, pyproject.toml, app/main.py, tests/test_health.py	
+
+chore(server): add FastAPI skeleton with health check
+
+client/ (13): .prettierignore, .prettierrc.json, eslint.config.js, index.html, package.json, tsconfig.json, vite.config.ts, src/main.tsx, src/app/App.tsx, src/pages/HomePage.tsx, src/styles/global.scss, tests/App.test.tsx, tests/setup.ts	
+
+chore(client): add React skeleton with atomic design folders
+
+docs/ and scripts/ (3): docs/development.md, scripts/verify.py, scripts/files.txt	
+
+docs: add development guide and integrity check
+
+
+
+git add -A
+git commit -m "message from the table"
