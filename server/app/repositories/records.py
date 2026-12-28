@@ -4,7 +4,7 @@ Each save makes a new version and keeps the old ones. A caller names the version
 that a change made by someone else in the meantime is noticed and never overwritten.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from difflib import SequenceMatcher
@@ -48,7 +48,9 @@ from app.core.records import (
     load_record,
     save_record,
 )
+from app.core.repeats import orphans
 from app.models.tables import RecordRow, VersionRow
+from app.repositories.hooks import tell_hooks
 
 # Only Lumi itself sets these.
 OWN_FIELDS = frozenset({"id", "kind", "version", "created_at", "updated_at"})
@@ -169,8 +171,11 @@ class RecordStore:
     def __init__(self, database: Database) -> None:
         self._database = database
 
-    async def create(self, record: Record, author: Role, save_id: str) -> Record:
-        """Save a new record. Repeating the same save returns the first result."""
+    async def create(self, record: Record, author: Role, save_id: str, tell: bool = True) -> Record:
+        """Save a new record. Repeating the same save returns the first result.
+
+        With `tell`, local scripts hear about it.
+        """
         with recorder.step("create record", kind=_values(record)["kind"]):
             async with self._database.write() as session:
                 if saved := await _find_save(session, record.id, save_id):
@@ -181,6 +186,8 @@ class RecordStore:
                 session.add(_fill(RecordRow(id=str(record.id)), record))
                 await session.flush()  # The version below needs the record to exist.
                 _add_version(session, record, author, save_id, remark=None)
+                if tell:
+                    await tell_hooks(session, "created", record)
             return record
 
     async def get(self, record_id: UUID) -> Record:
@@ -209,19 +216,47 @@ class RecordStore:
         If someone else changed other fields in the meantime, both changes are kept. If they changed
         the same field, nothing is saved.
         """
+        if own := sorted(OWN_FIELDS & changes.keys()):
+            raise RecordError(f"These fields cannot be changed: {', '.join(own)}.")
+
+        def work(base: Record | None, current: Record) -> tuple[Record, None]:
+            return combine(base, current, changes), None
+
+        new, _ = await self.rewrite(record_id, base_version, work, author, save_id, remark)
+        return new
+
+    async def rewrite(
+        self,
+        record_id: UUID,
+        base_version: int,
+        work: Callable[[Record | None, Record], tuple[Record, Record | None]],
+        author: Role,
+        save_id: str,
+        remark: str | None = None,
+    ) -> tuple[Record, Record | None]:
+        """Save what `work` makes of a record, and perhaps a second, new record, both or neither.
+
+        `work` gets the version that the caller started from, if it is still kept, and the current
+        one. Nobody else can save in between. Repeating the same save returns the first result.
+        """
         with recorder.step("update record", version=base_version) as step:
             async with self._database.write() as session:
                 row = await _find(session, record_id)
                 step.add(kind=row.kind)
+                second_id = f"{save_id} second"
                 if saved := await _find_save(session, record_id, save_id):
-                    return saved
-                if own := sorted(OWN_FIELDS & changes.keys()):
-                    raise RecordError(f"These fields cannot be changed: {', '.join(own)}.")
+                    return saved, await _find_save(session, None, second_id)
                 current = load_record(row.content)
                 base = await _find_version(session, record_id, base_version)
-                combined = combine(base, current, changes)
+                combined, second = work(base, current)
+                if second:
+                    second = await _check_link(session, second, current)
+                    session.add(_fill(RecordRow(id=str(second.id)), second))
+                    await session.flush()
+                    _add_version(session, second, author, second_id, remark=None)
+                    await tell_hooks(session, "created", second)
                 if _values(combined) == _values(current):
-                    return current
+                    return current, second
                 new = change_record(
                     combined,
                     {"version": current.version + 1, "updated_at": datetime.now(UTC)},
@@ -229,7 +264,9 @@ class RecordStore:
                 new = await _check_link(session, new, current)
                 _fill(row, new)
                 _add_version(session, new, author, save_id, remark)
-            return new
+                is_completed = _is_done(new) and not _is_done(current)
+                await tell_hooks(session, "completed" if is_completed else "changed", new)
+            return new, second
 
     async def history(self, record_id: UUID, every_save: bool = False) -> list[Version]:
         """List the versions, newest first.
@@ -279,7 +316,9 @@ class RecordStore:
                 if row is None:
                     raise NotFoundError("This item does not exist.")
                 step.add(kind=row.kind)
-                row.deleted_at = row.deleted_at or _utc_text(datetime.now(UTC))
+                if row.deleted_at is None:
+                    row.deleted_at = _utc_text(datetime.now(UTC))
+                    await tell_hooks(session, "deleted", load_record(row.content))
 
     async def restore(self, record_id: UUID) -> Record:
         """Take a record out of the trash, with everything as it was."""
@@ -293,6 +332,7 @@ class RecordStore:
                     row.deleted_at = None
                     # Counts as a use, or the rule for old items would delete it again.
                     row.updated_at = _utc_text(datetime.now(UTC))
+                    await tell_hooks(session, "restored", load_record(row.content))
                 return load_record(row.content)
 
     async def trash(self) -> list[DatedRecord]:
@@ -332,9 +372,12 @@ class RecordStore:
                 update(RecordRow)
                 .where(RecordRow.id.in_(old))
                 .values(deleted_at=_utc_text(now))
-                .returning(RecordRow.id)
+                .returning(RecordRow.content)
             )
-            return len(moved.all())
+            contents = moved.all()
+            for content in contents:
+                await tell_hooks(session, "deleted", load_record(content))
+            return len(contents)
 
     async def empty_trash(self, before: datetime) -> int:
         """Remove for good what was deleted before a time, with its history.
@@ -397,6 +440,26 @@ class RecordStore:
             await self._database.forget_deleted()
         return len(unwanted)
 
+    async def events(self, first: date, last: date) -> list[Event]:
+        """List the events that may touch these days: all repeating ones, and single ones near."""
+        margin = timedelta(days=2)  # The day can differ between zones.
+        end = RecordRow.content[("end", "at")].as_string()
+        ends = func.datetime(func.coalesce(end, RecordRow.content["end"].as_string()))
+        async with self._database.read() as session:
+            rows = await session.scalars(
+                select(RecordRow.content).where(
+                    RecordRow.kind == "event",
+                    RecordRow.deleted_at.is_(None),
+                    RecordRow.sort_time < (last + margin).isoformat(),
+                    or_(
+                        RecordRow.content[("repeat", "every")].as_string().is_not(None),
+                        ends >= (first - margin).isoformat(),
+                    ),
+                )
+            )
+            records = [load_record(content) for content in rows]
+        return [record for record in records if isinstance(record, Event)]
+
     async def find(self, query: Query) -> Page:
         """List or search records, without what is in the trash."""
         words = _search_words(query.words)
@@ -445,13 +508,39 @@ def combine(base: Record | None, current: Record, changes: Mapping[str, Any]) ->
         both = {name for name in changed if wanted[name] != now[name]}
     else:
         both = {name for name in changed if now[name] not in (before[name], wanted[name])}
+        if "exceptions" in both:
+            days = _combine_exceptions(*(v["exceptions"] for v in (before, now, wanted)))
+            if days is not None:
+                wanted["exceptions"] = days
+                both.remove("exceptions")
     if both:
         raise ChangedElsewhereError(mine, current, base, sorted(both))
     try:
-        return change_record(current, {name: wanted[name] for name in changed})
+        new = change_record(current, {name: wanted[name] for name in changed})
+        fits = not (isinstance(new, Event) and orphans(new))
     except RecordError:
-        # Each change is fine alone but not together, such as a new start after a new end.
-        raise ChangedElsewhereError(mine, current, base, sorted(changed)) from None
+        fits = False
+    if not fits:
+        # Each change is fine alone but not together, such as a new start after a new end, or an
+        # exception for a day that the series no longer has.
+        raise ChangedElsewhereError(mine, current, base, sorted(changed))
+    return new
+
+
+def _combine_exceptions(
+    before: list[dict[str, Any]], now: list[dict[str, Any]], wanted: list[dict[str, Any]]
+) -> list[dict[str, Any]] | None:
+    """Combine the exceptions of an event day by day. None if both sides changed the same day."""
+    old, theirs, mine = ({item["day"]: item for item in side} for side in (before, now, wanted))
+    result = {}
+    for day in old | theirs | mine:
+        if mine.get(day) == old.get(day):
+            result[day] = theirs.get(day)
+        elif theirs.get(day) in (old.get(day), mine.get(day)):
+            result[day] = mine.get(day)
+        else:
+            return None
+    return [item for _, item in sorted(result.items()) if item]
 
 
 def combine_text(base: str, mine: str, theirs: str) -> tuple[str, list[int]]:
@@ -649,8 +738,12 @@ def _is_old(before: datetime) -> ColumnElement[bool]:
     )
 
 
+def _is_done(record: Record) -> bool:
+    return isinstance(record, Task) and record.status is TaskStatus.DONE
+
+
 def _parent_id(record: Record) -> UUID | None:
-    if isinstance(record, Task):
+    if isinstance(record, Task | Event):
         return record.project_id
     return record.conversation_id if isinstance(record, Message) else None
 
@@ -662,11 +755,11 @@ async def _check_link(
     parent_id = _parent_id(record)
     if parent_id is None:
         return record
-    kind = "project" if isinstance(record, Task) else "conversation"
+    kind = "project" if isinstance(record, Task | Event) else "conversation"
     parent = await session.get(RecordRow, str(parent_id))
     if parent and parent.kind == kind:
         return record
-    if isinstance(before, Task) and before.project_id == parent_id:
+    if isinstance(before, Task | Event) and before.project_id == parent_id:
         return change_record(record, {"project_id": None})
     raise RecordError(f"This {kind} does not exist.")
 
@@ -729,11 +822,11 @@ async def _find_version(session: AsyncSession, record_id: UUID, number: int) -> 
     return load_record(content) if content else None
 
 
-async def _find_save(session: AsyncSession, record_id: UUID, save_id: str) -> Record | None:
+async def _find_save(session: AsyncSession, record_id: UUID | None, save_id: str) -> Record | None:
     """Return the result of a save that was already done, for example before the answer got lost."""
     row = await session.scalar(select(VersionRow).where(VersionRow.save_id == save_id))
     if row is None:
         return None
-    if row.record_id != str(record_id):
+    if record_id and row.record_id != str(record_id):
         raise RecordError("This save id was already used for another record.")
     return load_record(row.content)

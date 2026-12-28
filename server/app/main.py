@@ -11,13 +11,18 @@ from pydantic import SecretStr
 
 from app.api.dependencies import require_session
 from app.api.errors import ErrorResponse, add_error_handlers
+from app.api.protection import VERSIONS, ApiVersion, Guard
 from app.api.requests import RUN_ID_HEADER, RequestMiddleware
+from app.api.v1 import calendar, files, hooks, session, system
 from app.api.v1 import records as record_routes
-from app.api.v1 import session, system
 from app.core.database import Database
 from app.core.sessions import SessionSigner
 from app.core.settings import SettingsStore
+from app.repositories.folders import FolderStore
+from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
+from app.services.files import FileService
+from app.services.hooks import HookRunner
 from app.services.keeping import keep_tidy
 from app.services.settings import follow_settings_file
 
@@ -25,12 +30,14 @@ from app.services.settings import follow_settings_file
 def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool) -> FastAPI:
     database = Database(store.current.data_folder)
     records = RecordStore(database)
+    hook_store = HookStore(database)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         tasks = [
             asyncio.create_task(follow_settings_file(store)),
             asyncio.create_task(keep_tidy(records, store)),
+            asyncio.create_task(HookRunner(hook_store, store).run()),
         ]
         yield
         for task in tasks:
@@ -42,18 +49,21 @@ def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool
     app = FastAPIOffline(title="Lumi", version="0.1.0", redoc_url=None, lifespan=lifespan)
     app.state.settings_store = store
     app.state.records = records
-    app.state.session_signer = SessionSigner(api_token)
+    app.state.files = FileService(FolderStore(database), hook_store, store)
+    app.state.hooks = hook_store
+    signer = SessionSigner(api_token)
+    app.state.session_signer = signer
     app.state.llm_key_present = llm_key_present
 
     add_error_handlers(app)
-    app.add_middleware(RequestMiddleware, store=store)
+    app.add_middleware(RequestMiddleware, store=store, guard=Guard(store, signer))
     # Added last so that it runs first. The browser can then read error answers too.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(store.current.allowed_origins),
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
-        expose_headers=[RUN_ID_HEADER],
+        expose_headers=[RUN_ID_HEADER, "Retry-After", "Deprecation", "Sunset"],
     )
 
     @app.get("/health")
@@ -61,12 +71,18 @@ def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool
         """Report that the server is running. Needs no token."""
         return {"status": "ok"}
 
+    @app.get("/api/versions")
+    async def versions() -> dict[str, list[ApiVersion]]:
+        """List the versions of the API, and when an old one ends. Needs no session."""
+        return {"versions": VERSIONS}
+
     v1 = APIRouter(
         prefix="/api/v1",
         responses={"4XX": {"model": ErrorResponse}, "5XX": {"model": ErrorResponse}},
     )
     v1.include_router(session.sign_in_router)
-    for router in (session.router, system.router, record_routes.router):
+    routers = (session, system, record_routes, calendar, files, hooks)
+    for router in (module.router for module in routers):
         v1.include_router(router, dependencies=[Depends(require_session)])
     app.include_router(v1)
     return app

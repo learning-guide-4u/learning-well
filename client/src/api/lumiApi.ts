@@ -1,16 +1,26 @@
 import { createApi, type BaseQueryFn } from '@reduxjs/toolkit/query/react';
 import type {
+  AllowedFolder,
+  CalendarPage,
+  CalendarRange,
+  EventChanges,
+  Listing,
   ListQuery,
   LumiRecord,
   Note,
+  Outcome,
+  Phrase,
   Project,
   RecordPage,
+  Scope,
   SessionResponse,
   Setting,
   SettingsChanges,
   SettingsResponse,
+  Shift,
   Status,
   Task,
+  TextFile,
   Trash,
   Version,
 } from '@/types/api';
@@ -59,6 +69,7 @@ async function renew(session: Session): Promise<void> {
 }
 
 const RECORDS = '/api/v1/records';
+const CALENDAR = '/api/v1/calendar';
 
 export interface RecordUpdate {
   id: string;
@@ -67,6 +78,16 @@ export interface RecordUpdate {
   /** The version that the user started from. */
   baseVersion: number;
   changes: object;
+}
+
+export interface EventUpdate extends Omit<RecordUpdate, 'changes'> {
+  /** The time that the user chose, named by the day of its calendar item. */
+  day: string;
+  scope: Scope;
+  action: 'change' | 'delete' | 'undo';
+  changes: EventChanges;
+  /** Save nothing, and only tell what would happen. */
+  preview?: boolean;
 }
 
 function listPath(kind: LumiRecord['kind'], query: ListQuery): `/${string}` {
@@ -87,7 +108,7 @@ const refreshRecords = (_: unknown, error: unknown) =>
 export const lumiApi = createApi({
   reducerPath: 'lumiApi',
   baseQuery,
-  tagTypes: ['Status', 'Settings', 'Records', 'Record'],
+  tagTypes: ['Status', 'Settings', 'Records', 'Record', 'Files'],
   endpoints: (build) => ({
     /** Cheap and not recorded by the backend, so it can be called often. */
     getHealth: build.query<{ status: string }, void>({
@@ -159,6 +180,72 @@ export const lumiApi = createApi({
       transformResponse: toRecord,
       invalidatesTags: refreshRecords,
     }),
+    /** Everything that takes place on some days, with repeats filled in and clashes marked. */
+    getCalendar: build.query<CalendarPage, CalendarRange>({
+      query: (range) => ({ path: `${CALENDAR}?${new URLSearchParams({ ...range })}` }),
+      providesTags: ['Records'],
+    }),
+    /** When a clock change next moves an event for the user, after the given time of it. */
+    getShift: build.query<Shift | null, { id: string; day: string; zone: string }>({
+      query: ({ id, day, zone }) => ({
+        path: `${CALENDAR}/${encodeURIComponent(id)}?${new URLSearchParams({ day, zone })}`,
+      }),
+      transformResponse: (response: { shift: Shift | null }) => response.shift,
+      providesTags: ['Records'],
+    }),
+    /** Not saved, so that the user can check it first. */
+    understand: build.mutation<Phrase, { text: string; zone: string }>({
+      query: (body) => ({ path: `${CALENDAR}/phrase`, method: 'POST', body }),
+    }),
+    createEvent: build.mutation<
+      Outcome,
+      { saveId: string; event: EventChanges; preview?: boolean }
+    >({
+      query: ({ saveId, event, preview = false }) => ({
+        path: CALENDAR,
+        method: 'POST',
+        body: { save_id: saveId, event, preview },
+      }),
+      invalidatesTags: (_, error, { preview }) => (error || preview ? [] : ['Records']),
+    }),
+    changeEvent: build.mutation<Outcome, EventUpdate>({
+      query: ({ id, saveId, baseVersion, preview = false, ...body }) => ({
+        path: `${CALENDAR}/${id}`,
+        method: 'PATCH',
+        body: { save_id: saveId, base_version: baseVersion, preview, ...body },
+      }),
+      invalidatesTags: (_, error, { preview }) => (error || preview ? [] : ['Records']),
+    }),
+    getFolders: build.query<AllowedFolder[], void>({
+      query: () => ({ path: '/api/v1/folders' }),
+      transformResponse: (response: { folders: AllowedFolder[] }) => response.folders,
+      providesTags: ['Files'],
+    }),
+    /** Allows a new folder, or changes what Lumi may do in one. */
+    allowFolder: build.mutation<AllowedFolder, { path: string; can_write: boolean }>({
+      query: (body) => ({ path: '/api/v1/folders', method: 'POST', body }),
+      invalidatesTags: (_, error) => (error ? [] : ['Files']),
+    }),
+    removeFolder: build.mutation<void, string>({
+      query: (id) => ({ path: `/api/v1/folders/${id}`, method: 'DELETE' }),
+      invalidatesTags: (_, error) => (error ? [] : ['Files']),
+    }),
+    getFiles: build.query<Listing, string>({
+      query: (path) => ({ path: `/api/v1/files?${new URLSearchParams({ path })}` }),
+      providesTags: ['Files'],
+    }),
+    /** Never kept, because the file can change at any time and its text is private. */
+    getText: build.query<TextFile, string>({
+      query: (path) => ({ path: `/api/v1/files/text?${new URLSearchParams({ path })}` }),
+      keepUnusedDataFor: 0,
+    }),
+    writeText: build.mutation<
+      TextFile,
+      { path: string; text: string; base_version: string | null }
+    >({
+      query: (body) => ({ path: '/api/v1/files/text', method: 'PUT', body }),
+      invalidatesTags: (_, error) => (error ? [] : ['Files']),
+    }),
     getTrash: build.query<Trash, void>({
       query: () => ({ path: '/api/v1/trash' }),
       providesTags: ['Records'],
@@ -212,6 +299,17 @@ export const {
   useGetVersionsQuery,
   useGetNoteVersionQuery,
   useRestoreVersionMutation,
+  useGetCalendarQuery,
+  useGetShiftQuery,
+  useUnderstandMutation,
+  useCreateEventMutation,
+  useChangeEventMutation,
+  useGetFoldersQuery,
+  useAllowFolderMutation,
+  useRemoveFolderMutation,
+  useGetFilesQuery,
+  useGetTextQuery,
+  useWriteTextMutation,
   useGetTrashQuery,
   useLazyCountLinkedQuery,
   useCreateRecordMutation,

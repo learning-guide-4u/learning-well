@@ -1,0 +1,47 @@
+[
+  {
+    "format": 2,
+    "kind": "event",
+    "id": "019cb0f1-0000-7000-8000-000000000010",
+    "version": 3,
+    "created_at": "2026-03-01T09:00:00Z",
+    "updated_at": "2026-03-04T09:00:00Z",
+    "title": "Alpha weekly",
+    "start": { "at": "2026-03-02T09:00:00+01:00", "zone": "Europe/Zurich" },
+    "end": { "at": "2026-03-02T10:00:00+01:00", "zone": "Europe/Zurich" },
+    "location": "Room 4B",
+    "attendees": ["Rohan"],
+    "project_id": "019cb0f1-0000-7000-8000-000000000007",
+    "notes": "Bring the budget",
+    "repeat": {
+      "every": "week",
+      "interval": 1,
+      "weekdays": ["mon"],
+      "week_of_month": null,
+      "until": "2026-06-29",
+      "count": null
+    },
+    "exceptions": [
+      {
+        "day": "2026-03-16",
+        "skipped": true,
+        "start": null,
+        "end": null,
+        "title": null,
+        "location": null,
+        "notes": null,
+        "reason": "Travel"
+      },
+      {
+        "day": "2026-03-23",
+        "skipped": false,
+        "start": { "at": "2026-03-24T14:00:00+01:00", "zone": "Europe/Zurich" },
+        "end": { "at": "2026-03-24T15:00:00+01:00", "zone": "Europe/Zurich" },
+        "title": null,
+        "location": "Video call",
+        "notes": null,
+        "reason": ""
+      }
+    ]
+  }
+]

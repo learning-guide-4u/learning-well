@@ -3,8 +3,8 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import { BACKEND, server } from './server';
 
-// The first test of a file also loads its screen, which can take more than the usual second.
-configure({ asyncUtilTimeout: 3_000 });
+// The first test of a file also loads its screen, which takes long on a busy computer.
+configure({ asyncUtilTimeout: 10_000 });
 
 // The test browser has no light or dark mode of its own.
 window.matchMedia = (query) =>

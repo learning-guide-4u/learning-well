@@ -5,7 +5,7 @@ import json
 import sqlite3
 from collections.abc import Awaitable, Callable
 from contextlib import closing
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -16,6 +16,7 @@ from app import cli
 from app.core.database import (
     BACKUP_FOLDER,
     DATABASE_NAME,
+    PREVIOUS_RELEASE,
     Database,
     DatabaseError,
     back_up,
@@ -25,11 +26,13 @@ from app.core.database import (
 from app.core.observability import FOLDER_NAME, Recorder
 from app.core.records import (
     Conversation,
+    Event,
     Message,
     Note,
     Project,
     Record,
     RecordError,
+    Repeat,
     Role,
     Task,
     TaskStatus,
@@ -38,6 +41,7 @@ from app.core.settings import SettingsStore
 from app.repositories.records import NotFoundError, RecordStore
 from app.services import keeping
 from app.services.keeping import apply_rules
+from tests.conftest import undo_until
 
 ME = Role.USER
 NOW = datetime.now(UTC)
@@ -288,8 +292,7 @@ def old_folder(tmp_path: Path) -> Path:
     folder = tmp_path / "old"
     folder.mkdir()
     upgrade_database(folder)
-    undo_upgrade(folder)
-    undo_upgrade(folder)
+    undo_until(folder, "0001")
     current = [old_task(1, 2, "Alpha"), old_task(2, 1, " alpha "), old_task(3, 1, None)]
     with closing(sqlite3.connect(folder / DATABASE_NAME)) as connection, connection:
         for task in current:
@@ -335,8 +338,7 @@ def test_project_names_become_projects_and_back(old_folder: Path) -> None:
         assert isinstance(project, Project) and project.title == "Beacon"
 
     with_records(old_folder, work)
-    undo_upgrade(old_folder)
-    undo_upgrade(old_folder)
+    undo_until(old_folder, "0001")
 
     after = read_all(old_folder, "SELECT id, content FROM versions ORDER BY id")
     changed_back = [json.loads(str(content)) for _, content in after]
@@ -344,6 +346,38 @@ def test_project_names_become_projects_and_back(old_folder: Path) -> None:
     expected[2]["project"] = "Alpha"  # " alpha " and "Alpha" were the same project.
     assert changed_back[:4] == expected
     assert read_all(old_folder, titles) == []
+
+
+def test_event_goes_back_to_the_previous_release_and_forward_again(folder: Path) -> None:
+    project = Project(title="Alpha")
+    day = date(2026, 3, 2)
+    meeting = Event(
+        title="Alpha weekly",
+        start=day,
+        end=day,
+        location="Room 4B",
+        project_id=project.id,
+        repeat=Repeat(every="week"),
+    )
+
+    async def work(records: RecordStore) -> None:
+        await save(records, project, meeting)
+        assert await records.count_linked(project.id) == 1
+
+    async def look(records: RecordStore) -> None:
+        loaded = await records.get(meeting.id)
+        assert isinstance(loaded, Event)
+        assert (loaded.title, loaded.start, loaded.repeat) == ("Alpha weekly", day, None)
+        assert await records.count_linked(project.id) == 0
+
+    with_records(folder, work)
+    undo_until(folder, "0003")
+    [content] = read_all(folder, "SELECT content FROM versions WHERE content ->> 'kind' = 'event'")
+    old = json.loads(str(content[0]))
+    assert (old["format"], old["start"]) == (1, "2026-03-02")
+    assert not {"repeat", "exceptions", "location", "project_id"} & old.keys()
+    upgrade_database(folder)
+    with_records(folder, look)
 
 
 def test_undo_upgrade_command(
@@ -361,6 +395,7 @@ def test_undo_upgrade_command(
 
     assert cli.main(["undo-upgrade", "--confirm"]) == 0
     assert len(list((folder / BACKUP_FOLDER).iterdir())) == 1
+    assert read_all(folder, "SELECT version_num FROM alembic_version") == [(PREVIOUS_RELEASE,)]
     with pytest.raises(DatabaseError, match="no earlier structure"):
         for _ in range(10):
             undo_upgrade(folder)

@@ -8,7 +8,7 @@ import pytest
 from app import cli
 from app.core.database import Database, upgrade_database
 from app.core.errors import LumiError
-from app.core.records import Conversation, Event, Message, Moment, Note, Task
+from app.core.records import Conversation, Event, Message, Moment, Note, Role, Task
 from app.repositories.records import Page, Query, RecordStore
 from app.services.sample_data import Report, load_sample_data
 
@@ -40,7 +40,9 @@ MEETING = {
     "end": "2026-01-05T10:30:00",
     "timezone": "Europe/Zurich",
     "location": "Room 4B",
-    "recurrence": {"rrule": "FREQ=WEEKLY"},
+    "attendees": ["priya@lumora.example"],
+    "recurrence": {"rrule": "FREQ=WEEKLY;BYDAY=MO", "exdates": ["2026-01-26"]},
+    "notes": "No standup on 26 Jan.",
 }
 OLD_TASKS = """Task,Due,Done,List,Notes
 Send tracker,27/02/2026,,Work,
@@ -152,17 +154,54 @@ def test_what_is_not_loaded_is_reported_without_its_text(tmp_path: Path, folder:
     wrong = {"notes": [{**NOTE, "id": "nt-2", "tags": 5}, {"id": "Private words"}, NOTE]}
     write(folder / "notes/notes.json", json.dumps(wrong))
     write(folder / "tasks/tasks.json", "{ Private words")
+    strange = {**MEETING, "id": "ev-3", "mood": "calm", "recurrence": {"rrule": "FREQ=HOURLY"}}
+    write(folder / "calendar/events.json", json.dumps({"events": [MEETING, strange]}))
     report, saved, _ = load(tmp_path, folder)
 
     assert "Week plan" in saved and "Secret plan" not in saved
-    assert report.left_out["events.json"] == {"location", "recurrence"}
     problems = "\n".join(report.problems)
+    assert "events.json, event 2: Lumi cannot repeat an event like this. Check: FREQ." in problems
     assert "notes.json, note 1: The note could not be read. Check: tags." in problems
     assert "notes.json, note 2: It has an unknown form." in problems
     assert "tasks.json: The file could not be read." in problems
     assert "c02-secret-plan.json: Not loaded, because this chat was incognito." in problems
-    assert "partner.ics" in problems
     assert "Private words" not in problems
+
+
+def test_an_event_is_loaded_with_its_repeat(tmp_path: Path, folder: Path) -> None:
+    _, saved, _ = load(tmp_path, folder)
+
+    meeting = saved["Standup"]
+    assert isinstance(meeting, Event) and meeting.repeat
+    assert (meeting.location, meeting.attendees) == ("Room 4B", ("priya@lumora.example",))
+    assert (meeting.repeat.every, meeting.repeat.weekdays) == ("week", ("mon",))
+    assert [(str(item.day), item.skipped) for item in meeting.exceptions] == [("2026-01-26", True)]
+
+
+def test_events_of_an_earlier_release_are_completed_once(tmp_path: Path, folder: Path) -> None:
+    new = ("location", "attendees", "notes", "recurrence")
+    old = {name: value for name, value in MEETING.items() if name not in new}
+    file = folder / "calendar/events.json"
+    write(file, json.dumps({"events": [old]}))
+    _, saved, _ = load(tmp_path, folder)
+
+    async def edit(**changes: str) -> None:
+        database = Database(tmp_path)
+        store = RecordStore(database)
+        now = await store.get(saved["Standup"].id)
+        await store.update(now.id, now.version, changes, Role.USER, str(changes))
+        await database.close()
+
+    asyncio.run(edit(location="My own room"))
+    write(file, json.dumps({"events": [MEETING]}))
+    report, again, _ = load(tmp_path, folder)
+    meeting = again["Standup"]
+    assert isinstance(meeting, Event) and meeting.repeat
+    assert (report.completed, meeting.location) == (1, "My own room")
+
+    asyncio.run(edit(notes=""))  # What the user removes does not come back.
+    report, again, _ = load(tmp_path, folder)
+    assert (report.completed, again["Standup"].notes) == (0, "")
 
 
 def test_a_folder_without_sample_data_is_refused(tmp_path: Path) -> None:

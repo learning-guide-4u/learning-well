@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query
 
 from app.api.dependencies import Records, Store
 from app.api.errors import ApiError, ErrorCode
-from app.core.records import Note, Project, Role, Task
+from app.core.records import Event, Note, Project, Role, Task
 from app.repositories.records import Query as Search
 from app.repositories.records import Sort
 from app.schemas.records import (
@@ -121,7 +121,9 @@ async def restore_version(
     record_id: UUID, number: VersionNumber, body: RestoreRequest, records: Records
 ) -> RecordResponse:
     """Save the content of an old version as a new version."""
-    await _require_editable(records, record_id)
+    # An old version of an event is complete and was right once, so it needs no calendar rules.
+    if not isinstance(await records.get(record_id), Event):
+        await _require_editable(records, record_id)
     record = await records.restore_version(
         record_id, number, body.base_version, Role.USER, str(body.save_id)
     )

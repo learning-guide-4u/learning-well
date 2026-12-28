@@ -21,6 +21,8 @@ const NAVIGATION: NavItem[][] = [
     { path: '/', label: 'Home', icon: 'sparkles' },
     { path: '/tasks', label: 'Tasks', icon: 'list-checks' },
     { path: '/notes', label: 'Notes', icon: 'sticky-note' },
+    { path: '/calendar', label: 'Calendar', icon: 'calendar' },
+    { path: '/files', label: 'Files', icon: 'folder' },
   ],
   [
     { path: '/trash', label: 'Trash', icon: 'trash-2' },

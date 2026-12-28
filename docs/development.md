@@ -21,8 +21,32 @@ The kinds of records are defined in `core/records.py`, and all of them share one
 new kind therefore needs no change to the database (see [shared terms](shared-terms.md)).
 
 To change the structure itself, change `models/tables.py` and add the next file in `migrations`, such as
-`step_0004_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
-runs the missing steps. A test checks that the steps and the tables agree.
+`step_0007_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
+runs the missing steps. A test checks that the steps and the tables agree. With the first step after a
+release, set `PREVIOUS_RELEASE` in `core/database.py` to the last step of that release, because
+`undo-upgrade` goes back to it.
+
+### Changing the API
+
+Scripts that other people wrote use the API, so a version never changes in a way that breaks them.
+
+| Change | New version? |
+|---|---|
+| A new route, a new optional field in a request, a new field in an answer, a new error code | No |
+| A field or route is removed or renamed, or its type or meaning changes | Yes |
+| A field becomes required, or a value that was accepted is refused | Yes |
+
+Programs that use the API should therefore ignore fields and codes that they do not know.
+
+To make a new version:
+
+1. Add `api/v2` with only the routes that change. Both versions use the same `services`, so the rules
+   stay in one place.
+2. In `VERSIONS` in `api/protection.py`, add `v2`. Give `v1` its `replaced_by`, `replaced_on` and
+   `ends_on`. Lumi does not start if that is less than six months.
+3. Each answer of `v1` now has the headers `Deprecation`, `Sunset` and `Link`, which name the last day
+   and the new version. From that day, `v1` answers `410 version_ended`.
+4. Remove the code of `v1` in a later release.
 
 ## Client structure
 

@@ -1,5 +1,7 @@
 import socket
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +11,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from app.core.data_folder import create_data_folder
-from app.core.database import upgrade_database
+from app.core.database import DATABASE_NAME, undo_upgrade, upgrade_database
 from app.core.observability import recorder
 from app.core.redaction import Redactor
 from app.core.settings import SettingsStore
@@ -17,6 +19,13 @@ from app.main import create_app
 
 TOKEN = "a-token-only-for-tests"
 LOCAL = ("127.0.0.1", "::1", "localhost")
+
+
+class LocalClient(TestClient):
+    """Uses the address of Lumi. The usual one of the tests, "testserver", is refused."""
+
+    def __init__(self, app: FastAPI, headers: dict[str, str] | None = None) -> None:
+        super().__init__(app, base_url="http://127.0.0.1:8000", headers=headers)
 
 
 @pytest.fixture(autouse=True)
@@ -54,11 +63,23 @@ def app(store: SettingsStore, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
 
 @pytest.fixture
 def client(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(app, headers=sign_in(app)) as client:
+    with LocalClient(app, headers=sign_in(app)) as client:
         yield client
+
+
+def undo_until(folder: Path, revision: str) -> None:
+    """Change the database back until it has this structure."""
+    while True:
+        with closing(sqlite3.connect(folder / DATABASE_NAME)) as connection:
+            if (
+                connection.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+                == revision
+            ):
+                return
+        undo_upgrade(folder)
 
 
 def sign_in(app: FastAPI) -> dict[str, str]:
     """Return the header that each request needs."""
-    response = TestClient(app).post("/api/v1/session", json={"api_token": TOKEN})
+    response = LocalClient(app).post("/api/v1/session", json={"api_token": TOKEN})
     return {"Authorization": f"Bearer {response.json()['access_token']}"}

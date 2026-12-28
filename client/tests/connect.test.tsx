@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import axe from 'axe-core';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { expect, test } from 'vitest';
 import { renderApp } from './renderApp';
 import {
@@ -104,10 +104,12 @@ test('wrong token, stopped backend and slow reply look different and say what to
 
 test('locks the form while connecting and sends only one request', async () => {
   let calls = 0;
+  let answer = () => {};
+  const isTime = new Promise<void>((resolve) => (answer = resolve));
   server.use(
     http.post(SESSION_URL, async () => {
       calls += 1;
-      await delay(50);
+      await isTime;
       return sessionAnswer();
     }),
   );
@@ -117,8 +119,9 @@ test('locks the form while connecting and sends only one request', async () => {
 
   expect(screen.getByRole('button', { name: 'Connecting…' })).toHaveAttribute('aria-disabled');
   expect(tokenBox()).toHaveAttribute('readonly');
-  expect(calls).toBe(1);
+  answer();
   expect(await screen.findByRole('button', { name: /^Connected/ })).toBeInTheDocument();
+  expect(calls).toBe(1);
 });
 
 test('hides the token until asked', async () => {

@@ -1,4 +1,4 @@
-"""Handles what every API request needs: a record, a time limit and a safe answer to a crash."""
+"""Handles what every API request needs: a check, a record, a time limit and a safe answer."""
 
 import asyncio
 import logging
@@ -6,6 +6,7 @@ import logging
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.errors import ErrorCode, error_response
+from app.api.protection import Guard, find_version
 from app.core.observability import recorder
 from app.core.settings import SettingsStore
 
@@ -26,19 +27,28 @@ def _describe_action(scope: Scope) -> str:
 class RequestMiddleware:
     """Record each API request as one run, and stop it if it takes too long to answer."""
 
-    def __init__(self, app: ASGIApp, store: SettingsStore) -> None:
+    def __init__(self, app: ASGIApp, store: SettingsStore, guard: Guard) -> None:
         self._app = app
+        self._guard = guard
         self._store = store
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not scope["path"].startswith(API_PREFIX):
+        if scope["type"] != "http":
             await self._app(scope, receive, send)
+            return
+        # Refused requests are not recorded. Thousands of them could otherwise fill the disk.
+        is_api = scope["path"].startswith(API_PREFIX)
+        refusal = self._guard.refuse(scope, is_api)
+        if refusal or not is_api:
+            await (refusal or self._app)(scope, receive, send)
             return
 
         seconds = self._store.current.request_timeout_seconds
         limit = asyncio.timeout(seconds)
         status: int | None = None
         run_id = ""
+        version = find_version(scope["path"])
+        notice = version.headers.items() if version else ()
 
         async def send_and_note(message: Message) -> None:
             nonlocal status
@@ -48,6 +58,7 @@ class RequestMiddleware:
                 message["headers"] = [
                     *message.get("headers", []),
                     (RUN_ID_HEADER.lower().encode(), run_id.encode()),
+                    *((name.lower().encode(), value.encode()) for name, value in notice),
                 ]
             await send(message)
 

@@ -1,0 +1,154 @@
+.browser {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-surface);
+
+  > p {
+    padding: var(--space-3);
+    color: var(--text-2);
+  }
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+
+  ol {
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0;
+    font-size: 12.5px;
+    font-family: ui-monospace, Consolas, monospace;
+    list-style: none;
+    overflow-wrap: anywhere;
+  }
+
+  li + li::before {
+    padding: 0 var(--space-2);
+    color: var(--text-2);
+    content: '›' / '';
+  }
+
+  a,
+  li > span {
+    display: inline-block;
+    padding: 5px 0;
+  }
+}
+
+.table {
+  overflow-x: auto;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  thead th {
+    height: 36px;
+    background: var(--bg-sunken);
+    color: var(--text-2);
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  th,
+  td {
+    padding: 0 var(--space-3);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  tbody tr {
+    height: 44px;
+    border-top: 1px solid var(--border);
+
+    &:hover {
+      background: var(--bg-sunken);
+    }
+  }
+
+  tbody th {
+    width: 100%;
+    min-width: 170px;
+    font-weight: 400;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  td {
+    color: var(--text-2);
+  }
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  color: var(--text);
+  text-decoration: none;
+
+  > :first-child {
+    flex-shrink: 0;
+  }
+
+  > strong {
+    font-weight: 600;
+  }
+
+  small {
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+}
+
+a.name:hover {
+  text-decoration: underline;
+}
+
+.pages {
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.editor {
+  display: grid;
+  gap: var(--space-3);
+
+  > textarea {
+    width: 100%;
+    height: max(200px, 100vh - 330px);
+    padding: var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--bg-input);
+    color: var(--text);
+    font-size: 12.5px;
+    font-family: ui-monospace, Consolas, monospace;
+    resize: none;
+
+    &:read-only {
+      background: var(--bg-sunken);
+    }
+  }
+}
+
+.where {
+  color: var(--text-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

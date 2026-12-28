@@ -93,6 +93,7 @@ function QuickMenu({ screens, onOpen }: Omit<ShortcutsProps, 'open'>) {
   const fixed = [
     ...screens.map(({ path, label, icon }) => ({ group: 'Screens', icon, label, run: go(path) })),
     { group: 'Actions', icon: 'plus', label: 'New task', run: go('/tasks?task=new') },
+    { group: 'Actions', icon: 'plus', label: 'New event', run: go('/calendar?event=new') },
     {
       group: 'Actions',
       icon: 'plus',

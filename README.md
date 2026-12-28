@@ -72,6 +72,45 @@ To try Lumi with the sample data, give the command the folder that contains `not
 It lists what it added and what it could not store. Running it again adds nothing twice. To keep the
 sample data apart from your own, set `LUMI_HOME` to another folder first and run `setup` there.
 
+### Folders and files
+
+Lumi cannot see any file on your computer until you allow a folder. On the **Files** screen, choose
+**Add folder** and paste its path: in File Explorer, right-click the folder and choose "Copy as path".
+
+- **Read only** is the start. With **Read and write**, Lumi can also change text files and add new ones.
+- Everything inside the folder is allowed too. A link that leads out of it is shown as blocked.
+- Text files up to 1 MB open in Lumi. It never deletes or renames your files.
+- Taking a folder off the list closes it at once. Its files stay as they are.
+- A whole drive, your whole user folder and Lumi's own folders cannot be allowed.
+
+### Your own scripts
+
+Lumi can start a script of yours when a task or an event changes. The script gets one message as JSON
+on its input:
+
+```python
+import json, sys
+
+message = json.load(sys.stdin)
+print(message["change"], message["record"]["title"])
+```
+
+```powershell
+.venv\Scripts\python -m app hooks add "Done list" --on task.completed -- D:\Scripts\done.py
+.venv\Scripts\python -m app hooks list
+.venv\Scripts\python -m app hooks told
+.venv\Scripts\python -m app hooks remove "Done list"
+```
+
+It can hear about `task` or `event`, which means every change, or only about one kind of change:
+`created`, `changed`, `completed` (tasks only), `deleted` or `restored`, such as `event.changed`.
+
+- The script has 30 seconds and three tries. An exit code other than 0 means that it did not work.
+- If Lumi crashes while the script runs, it can get the same message again. `message["id"]` is then
+  the same.
+- Lumi never gives the script a key or a token, and never changes files in the script's folder.
+- Scripts can only be added here, not over the API, so that nobody can use the API to start a program.
+
 ## Settings
 
 Lumi keeps its settings in the `.lumi` folder in your home folder. Set `LUMI_HOME` to use another
@@ -153,6 +192,7 @@ Lumi applies these rules when it starts and once a day. You can change the times
 | Request | Purpose | Session |
 |---|---|---|
 | `GET /health` | Check that Lumi is running | No |
+| `GET /api/versions` | See the versions of the API, and when an old one ends | No |
 | `POST /api/v1/session` | Sign in: `{ "api_token": "..." }` | No |
 | `POST /api/v1/session/link` | Sign in with the code from the `open` command: `{ "code": "..." }` | No |
 | `POST /api/v1/session/renew` | Exchange the session for a newer one | Yes |
@@ -166,6 +206,18 @@ Lumi applies these rules when it starts and once a day. You can change the times
 | `GET /api/v1/records/{id}/linked` | Count the tasks of a project | Yes |
 | `GET /api/v1/records/{id}/versions` | See its history. Quick saves are grouped, unless `every_save=true`. Add `/{number}` for one version | Yes |
 | `POST /api/v1/records/{id}/versions/{number}/restore` | Bring an old version back as a new one | Yes |
+| `GET /api/v1/calendar?first=2026-03-02&last=2026-03-08&zone=Asia/Kolkata` | See what takes place on some days, with repeats filled in and clashes marked | Yes |
+| `POST /api/v1/calendar` | Save a new event. With `"preview": true`, only see what it would clash with | Yes |
+| `GET /api/v1/calendar/{id}?day=2026-03-04&zone=Asia/Kolkata` | Read an event, and when a clock change next moves it for you | Yes |
+| `POST /api/v1/calendar/phrase` | Understand a time in words, such as "next Friday 5pm". Nothing is saved | Yes |
+| `PATCH /api/v1/calendar/{id}` | Change or delete `this` time, this and the `following` ones, or `all`. Also has a preview | Yes |
+| `GET /api/v1/folders` | See which folders Lumi may use | Yes |
+| `POST /api/v1/folders` | Allow a folder, only for reading or also for writing | Yes |
+| `DELETE /api/v1/folders/{id}` | Take a folder off the list. Its files stay as they are | Yes |
+| `GET /api/v1/files?path=D:\Work\Alpha` | See what is in an allowed folder | Yes |
+| `GET`, `PUT /api/v1/files/text` | Read or save a text file | Yes |
+| `GET /api/v1/hooks` | See which scripts hear about changes | Yes |
+| `GET /api/v1/hooks/messages` | See what each script was told, and how it went | Yes |
 | `GET /api/v1/trash` | See the trash and what expires soon | Yes |
 
 **Saving:** each save has a `save_id`, a new UUID. Repeat the same one for a retry, and nothing is saved
@@ -187,8 +239,21 @@ To try the API, open http://127.0.0.1:8000/docs. Run `POST /api/v1/session`, cop
 choose **Authorize** and paste it. The page loads nothing from the internet.
 
 Every error has the same shape: a fixed `code`, a `message`, any wrong `fields`, and a `run_id`. Use the
-`run_id` with the `activity` command to see what happened. It is also in the `X-Run-Id` header of every
-API answer.
+`run_id` with the `activity` command to see what happened. It is also in the `X-Run-Id` header of the
+answer. Requests that are refused by the limits below have no `run_id`, because they are not recorded.
+
+**Limits:** a request that goes over one is not carried out, and nothing is saved.
+
+| Limit | Answer |
+|---|---|
+| 200 requests at once, then 20 per second, for each sign-in | `429 too_many_requests`. Wait for the seconds in the `Retry-After` header and send it again |
+| 60 requests at once, then 1 per second, for all requests without a session together | The same |
+| 5 MB for one request | `413 too_large`. Without a `Content-Length` header, `411` |
+| Only programs on this computer, at `127.0.0.1` or `localhost`, and no other website | `403 wrong_address`. Other computers on the network get no answer at all |
+
+**Versions:** the version is in the address, such as `/api/v1`. An old version keeps working for at least
+six months after a new one, and each of its answers has a `Sunset` header with the day it ends. The
+[development guide](docs/development.md#changing-the-api) has the rules.
 
 ## Privacy in the browser
 
@@ -246,9 +311,10 @@ is 350 KB. It appears in under 1 second on a normal laptop. The limit is 2.5 sec
 
 | Key | What it does |
 |---|---|
-| `Ctrl+K` | Go to any screen, start a new task or note, or search |
+| `Ctrl+K` | Go to any screen, start a new task, note or event, or search |
 | `/` | Move to the search box |
-| `N` | New task or note, on its screen |
+| `N` | New task, note or event, on its screen |
+| Arrow keys in the calendar | Move by day or week. `Page Up` and `Page Down` move by month, `Enter` opens the day, and `Tab` goes to its events |
 | `?` | Show all shortcuts. The single keys can be turned off there |
 | `Esc` | Close the top window |
 
@@ -263,15 +329,18 @@ the page down. The development version always scores low. Measured with Lighthou
 | Home | 98 to 100 / 100 | 100 | 100 | 100 |
 | Tasks | 95 to 100 / 100 | 100 | 100 | 100 |
 | Notes, with 10,000 notes | 99 to 100 / 100 | 100 | 100 | 100 |
+| Calendar | 97 to 100 / 99 to 100 | 100 | 100 | 100 |
+| Files | 100 / 100 | 100 | 100 | 100 |
 | Trash | 100 / 100 | 100 | 100 | 100 |
 | Settings | 97 to 100 / 100 | 100 | 100 | 100 |
 
 The phone test imitates a slow processor, so the score drops while the computer is busy, for example
-just after a build. Measure again after a moment. The targets are 85 for performance and 95 for
+just after a build. Measure again after a moment. If Lumi blocks a folder, best practices is 96, because
+the browser itself notes the refused request in its console. The targets are 85 for performance and 95 for
 accessibility and best practices.
 
-For a guided demonstration, follow the steps in the design notes of [M1](docs/m1/design.md#demonstration)
-and [M2](docs/m2/design.md#demonstration).
+For a guided demonstration, follow the steps in the design notes of [M1](docs/m1/design.md#demonstration),
+[M2](docs/m2/design.md#demonstration) and [M3](docs/m3/design.md#demonstration).
 
 See [docs/development.md](docs/development.md) for the folder structure and Git workflow.
 See [docs/shared-terms.md](docs/shared-terms.md) for what a task, event, note, conversation and message are.

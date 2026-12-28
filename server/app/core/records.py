@@ -6,7 +6,7 @@ saved in the old shape still load.
 
 import re
 from collections.abc import Callable, Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid5, uuid7
@@ -137,26 +137,124 @@ class Task(Record):
     notes: Text = Field(default="", max_length=2000)
 
 
+type Weekday = Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+WEEKDAYS: tuple[Weekday, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+class Repeat(_Shape):
+    """How an event repeats, such as every 2 weeks on Monday and Friday. core/repeats.py uses it."""
+
+    every: Literal["day", "week", "month", "year"]
+    interval: int = Field(default=1, ge=1, le=999)
+    weekdays: tuple[Weekday, ...] = ()
+    """The days of a weekly event. If there are none, it is the weekday of the start."""
+    week_of_month: Literal[1, 2, 3, 4, -1] | None = None
+    """For a monthly event: 2 is the second such weekday of the month and -1 is the last one."""
+    until: Day | None = None
+    """The last day on which it can start, in the zone of the start."""
+    count: int | None = Field(default=None, ge=1, le=9999)
+
+    @model_validator(mode="after")
+    def check_parts(self) -> Repeat:
+        if self.until and self.count:
+            raise ValueError("Choose an end day or a number of times, not both")
+        if self.weekdays and self.every != "week":
+            raise ValueError("Only a weekly event can have chosen weekdays")
+        if self.week_of_month and self.every != "month":
+            raise ValueError("Only a monthly event can have a week of the month")
+        object.__setattr__(self, "weekdays", tuple(d for d in WEEKDAYS if d in self.weekdays))
+        return self
+
+
+class EventException(_Shape):
+    """One time of a repeating event that is skipped or different. What is None is as usual."""
+
+    day: Day
+    """The day on which it would usually start, in the zone of the start."""
+    skipped: bool = False
+    start: Moment | Day | None = None
+    end: Moment | Day | None = None
+    title: Title | None = None
+    location: Text | None = Field(default=None, max_length=500)
+    notes: Text | None = Field(default=None, max_length=5000)
+    reason: Text = Field(default="", max_length=200)
+
+    @model_validator(mode="after")
+    def check_times(self) -> EventException:
+        if self.start is not None and self.end is not None:
+            _check_order(self.start, self.end)
+        elif self.start is not None or self.end is not None:
+            raise ValueError("Give both a start and an end")
+        return self
+
+
 class Event(Record):
-    """Something in the calendar, with exact times or whole days. The last day is included."""
+    """Something in the calendar, with exact times or whole days. The last day is included.
+
+    One record holds all times of a repeating event: the first one, the rule and the exceptions.
+    """
 
     kind: Literal["event"] = "event"
     title: Title
     start: Moment | Day
     end: Moment | Day
+    location: Text = Field(default="", max_length=500)
+    attendees: tuple[Title, ...] = Field(default=(), max_length=500)
+    project_id: UUID | None = None
+    notes: Text = Field(default="", max_length=5000)
+    repeat: Repeat | None = None
+    exceptions: tuple[EventException, ...] = Field(default=(), max_length=1000)
 
     @model_validator(mode="after")
-    def check_order(self) -> Event:
-        if isinstance(self.start, Moment) and isinstance(self.end, Moment):
-            # Compare in UTC. Python ignores clock changes when both times share a zone.
-            in_order = self.start.at.astimezone(UTC) <= self.end.at.astimezone(UTC)
-        elif isinstance(self.start, date) and isinstance(self.end, date):
-            in_order = self.start <= self.end
-        else:
-            raise ValueError("The start and end must both be times or both be days")
-        if not in_order:
-            raise ValueError("The end must not be before the start")
+    def check_times(self) -> Event:
+        _check_order(self.start, self.end)
+        if len({exception.day for exception in self.exceptions}) < len(self.exceptions):
+            raise ValueError("A day can have only one exception")
+        if self.repeat:
+            self._check_repeat(self.repeat)
         return self
+
+    def _check_repeat(self, repeat: Repeat) -> None:
+        """The first time must follow the rule. Otherwise it is unclear if the event is on it."""
+        day = local_day(self.start)
+        if not 1900 <= day.year <= 2199:
+            raise ValueError("A repeating event must start in a year from 1900 to 2199")
+        if isinstance(self.start, Moment) and isinstance(self.end, Moment):
+            length = self.end.at.astimezone(UTC) - self.start.at.astimezone(UTC)
+        else:
+            length = local_day(self.end) - day
+        if length > timedelta(days=31):
+            raise ValueError("A repeating event can last at most 31 days")
+        if repeat.until and repeat.until < day:
+            raise ValueError("The repeat must not end before the event starts")
+        if repeat.weekdays and WEEKDAYS[day.weekday()] not in repeat.weekdays:
+            raise ValueError("The event must start on one of the chosen weekdays")
+        if repeat.week_of_month and not is_in_week(day, repeat.week_of_month):
+            raise ValueError("The event must start in the chosen week of the month")
+
+
+def local_day(time: Moment | date) -> date:
+    """The day on the calendar in the time's own zone."""
+    return time.at.date() if isinstance(time, Moment) else time
+
+
+def is_in_week(day: date, week: int) -> bool:
+    """Whether the day is, for example, the second (2) or last (-1) such weekday of its month."""
+    if week == -1:
+        return (day + timedelta(days=7)).month != day.month
+    return (day.day - 1) // 7 + 1 == week
+
+
+def _check_order(start: Moment | date, end: Moment | date) -> None:
+    if isinstance(start, Moment) and isinstance(end, Moment):
+        # Compare in UTC. Python ignores clock changes when both times share a zone.
+        in_order = start.at.astimezone(UTC) <= end.at.astimezone(UTC)
+    elif isinstance(start, date) and isinstance(end, date):
+        in_order = start <= end
+    else:
+        raise ValueError("The start and end must both be times or both be days")
+    if not in_order:
+        raise ValueError("The end must not be before the start")
 
 
 class Note(Record):
@@ -188,7 +286,7 @@ class Message(Record):
 
 
 class Project(Record):
-    """A name that groups tasks."""
+    """A name that groups tasks and events."""
 
     kind: Literal["project"] = "project"
     title: Title
@@ -236,6 +334,8 @@ def _use_project_id(task: dict[str, Any]) -> dict[str, Any]:
 
 
 UPGRADES["task"].append(_use_project_id)
+# Format 2 of an event added the repeat, the exceptions, the place and more. All may be missing.
+UPGRADES["event"].append(lambda event: event)
 
 
 def save_record(record: Record) -> dict[str, Any]:

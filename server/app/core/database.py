@@ -24,6 +24,8 @@ from app.core.errors import LumiError
 DATABASE_NAME = "lumi.db"
 BACKUP_FOLDER = "backups"
 MIGRATIONS = Path(__file__).parent.parent / "migrations"
+PREVIOUS_RELEASE = "0003"
+"""The last step of the release before this one. Lumi can go back to it."""
 
 
 class DatabaseError(LumiError):
@@ -97,7 +99,10 @@ def upgrade_database(data_folder: Path) -> bool:
 
 
 def undo_upgrade(data_folder: Path) -> Path:
-    """Go back one step, for using an earlier release of Lumi. Return the backup made first."""
+    """Go back to the structure of the release before this one. Return the backup made first.
+
+    A database that is already older goes back one more step.
+    """
     file = data_folder / DATABASE_NAME
     steps = ScriptDirectory(str(MIGRATIONS), version_locations=[str(MIGRATIONS)])
     if not file.exists():
@@ -110,9 +115,11 @@ def undo_upgrade(data_folder: Path) -> Path:
         step = next((step for step in steps.walk_revisions() if step.revision == current), None)
         if step is None or step.down_revision is None:
             raise DatabaseError("There is no earlier structure to go back to.")
+        is_newer = step.revision > PREVIOUS_RELEASE
+        target = PREVIOUS_RELEASE if is_newer else str(step.down_revision)
         copy = back_up(data_folder, step.revision)
         with engine.begin() as connection:
-            _run_steps(connection, steps, step.revision, str(step.down_revision), back=True)
+            _run_steps(connection, steps, step.revision, target, back=True)
         return copy
     except (SqlError, sqlite3.Error, OSError) as error:
         reason = error.orig if isinstance(error, SqlError) else error

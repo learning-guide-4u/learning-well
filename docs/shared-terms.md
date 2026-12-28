@@ -5,11 +5,11 @@ What the main words in Lumi mean. The code is in `server/app/core/records.py`.
 | Term | Meaning | Its own fields |
 |---|---|---|
 | Task | Something to do | title, status, priority, due, project (its id), notes |
-| Event | Something in the calendar | title, start, end |
+| Event | Something in the calendar | title, start, end, location, attendees, project (its id), notes, repeat, exceptions |
 | Note | Text to keep | title, text, tags, pinned |
 | Conversation | A chat | title, whether learning is paused |
 | Message | One thing said in a conversation | conversation, role (user or assistant), text |
-| Project | A name that groups tasks | title |
+| Project | A name that groups tasks and events | title |
 | Workflow | A routine that the user defines | title, steps |
 | Memory | A fact that Lumi remembers about the user | text, the record it came from |
 
@@ -19,7 +19,7 @@ Every record also has an `id`, a `version`, and the times it was created and upd
 
 | Link | When the other one is in the trash | When it is removed for good |
 |---|---|---|
-| Task to project | The task stays and shows no project | The task stays without a project |
+| Task or event to project | It stays and shows no project | It stays without a project |
 | Message to conversation | The message is hidden too | The message is removed too |
 | Memory to its source | The memory stays | The memory stays and its source is gone |
 
@@ -30,6 +30,31 @@ Every record also has an `id`, a `version`, and the times it was created and upd
 - **A whole day** is saved as a date only: `"2026-03-12"`. It is the same day in every zone.
 - An event has a separate zone for its start and its end, so a flight can start in one zone and land
   in another. If it uses whole days, the last day is included.
+
+## Repeating events
+
+The code that works out the times is in `server/app/core/repeats.py`.
+
+- **One record holds the whole series**: the first time, the rule (`repeat`) and the `exceptions`.
+- **The rule** says how often: every n days, weeks, months or years. A weekly event can have several
+  weekdays. A monthly one is on the same date, or on a weekday such as the second Tuesday
+  (`week_of_month` is 2) or the last Friday (-1). It ends after `until`, after `count` times, or never.
+- **An exception** changes or skips one time. It is found by the day on which that time would usually
+  start, in the zone of the start, so it is still found after the event was moved.
+- **The start keeps its clock time** in its own zone, and the event keeps its length.
+  A clock time that is skipped moves forward. Of a clock time that happens twice, the first is used.
+
+## Allowed folders
+
+Lumi can only use folders that the user has allowed. There is one gate for this, in
+`server/app/core/boundary.py`, and everything that reads or writes files must use it.
+
+- **A path is first followed to its real place** and then compared. So `..`, links and other spellings
+  do not lead out.
+- **Outside, the answer is always the same**, whether something exists there or not.
+- **Lumi's own settings and data folders are always closed**, also inside an allowed folder.
+- **A folder is allowed for reading, or for reading and writing.** Of two folders inside each other,
+  the inner one decides.
 
 ## Text
 

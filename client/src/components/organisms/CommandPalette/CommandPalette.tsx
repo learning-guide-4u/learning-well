@@ -110,10 +110,11 @@ export function CommandPalette({ text, note, commands, onText, onClose }: Comman
 const SHORTCUTS: [string[], string][] = [
   [['Ctrl', 'K'], 'Go to any screen, or search'],
   [['/'], 'Move to the search box'],
-  [['N'], 'New task or note, on its screen'],
+  [['N'], 'New task, note or event, on its screen'],
   [['?'], 'Show this list'],
   [['Esc'], 'Close the top window'],
   [['↑', '↓'], 'Move in a list. Home, End, Page Up and Page Down work too'],
+  [['←', '→', '↑', '↓'], 'Move by day or week in the calendar. Enter opens the day'],
   [['Tab'], 'Next control. Shift+Tab goes back'],
 ];
 

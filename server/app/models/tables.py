@@ -37,6 +37,48 @@ class RecordRow(Base):
     content: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
+class FolderRow(Base):
+    """A folder that the user allows Lumi to use."""
+
+    __tablename__ = "folders"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    path: Mapped[str] = mapped_column(unique=True)
+    """The real path, after links were followed."""
+    can_write: Mapped[bool]
+    added_at: Mapped[str]
+
+
+class HookRow(Base):
+    """A local script that is told about changes."""
+
+    __tablename__ = "hooks"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(unique=True)
+    changes: Mapped[list[str]] = mapped_column(JSON)
+    command: Mapped[list[str]] = mapped_column(JSON)
+
+
+class HookMessageRow(Base):
+    """One message for one script. It goes with its record when that is removed for good."""
+
+    __tablename__ = "hook_messages"
+    __table_args__ = (Index("hook_messages_due", "status", "next_try_at"),)
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    hook_id: Mapped[str] = mapped_column(ForeignKey("hooks.id", ondelete="CASCADE"), index=True)
+    record_id: Mapped[str] = mapped_column(ForeignKey("records.id", ondelete="CASCADE"), index=True)
+    change: Mapped[str]
+    status: Mapped[str]
+    tries: Mapped[int]
+    created_at: Mapped[str]
+    next_try_at: Mapped[str]
+    finished_at: Mapped[str | None]
+    answer: Mapped[str]
+    content: Mapped[dict[str, Any]] = mapped_column(JSON)
+
+
 class VersionRow(Base):
     """A full copy of one version of a record, including the current one."""
 

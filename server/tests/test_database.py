@@ -19,7 +19,7 @@ from app.core.database import (
 )
 from app.models.tables import Base, RecordRow
 
-NEWEST = "0003"
+NEWEST = "0006"
 
 
 def row(name: str, parent: str | None = None) -> RecordRow:

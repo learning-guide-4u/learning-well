@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react';
 import image from '@/assets/illustrations/ill-conflict.svg';
 import { Button } from '@/components/atoms/Button/Button';
 import { Dialog } from '@/components/molecules/Dialog/Dialog';
-import type { Conflict, LumiRecord } from '@/types/api';
-import { formatDue } from '@/utils/dates';
+import type { CalendarEvent, Conflict, Due, LumiRecord } from '@/types/api';
+import { showMoment, showRepeat } from '@/utils/calendar';
+import { formatDue, localZone } from '@/utils/dates';
 import styles from './ConflictDialog.module.scss';
 
 interface ConflictDialogProps {
@@ -15,7 +16,11 @@ interface ConflictDialogProps {
   onClose: () => void;
 }
 
-const LABELS: Record<string, string> = { project_id: 'Project', due: 'Due date' };
+const LABELS: Record<string, string> = {
+  project_id: 'Project',
+  due: 'Due date',
+  attendees: 'People',
+};
 const labelOf = (field: string) => LABELS[field] ?? field.charAt(0).toUpperCase() + field.slice(1);
 const isLongText = (field: string) => field === 'text' || field === 'notes';
 
@@ -26,6 +31,19 @@ export function ConflictDialog({ conflict, projects, onChoose, onClose }: Confli
   function show(record: LumiRecord, field: string): string {
     const value = (record as unknown as Record<string, unknown>)[field];
     if (field === 'due' && value) return formatDue(value as string);
+    if (field === 'start' || field === 'end') return showMoment(value as Due, localZone());
+    if (field === 'repeat') {
+      const { start, repeat } = record as CalendarEvent;
+      return repeat ? showRepeat({ start }, repeat) : 'Does not repeat';
+    }
+    if (field === 'exceptions') {
+      const { exceptions } = record as CalendarEvent;
+      return exceptions
+        .map(
+          ({ day, skipped }) => `${showMoment(day, 'UTC')}: ${skipped ? 'skipped' : 'different'}`,
+        )
+        .join('\n');
+    }
     if (field === 'project_id') return projects?.get(String(value)) ?? 'No project';
     return (Array.isArray(value) ? value.join(', ') : String(value ?? '')) || '(empty)';
   }
@@ -87,7 +105,9 @@ export function ConflictDialog({ conflict, projects, onChoose, onClose }: Confli
           )}
         </section>
       ) : (
-        <p className={styles.check}>These two cannot be combined automatically.</p>
+        theirs.kind !== 'event' && (
+          <p className={styles.check}>These two cannot be combined automatically.</p>
+        )
       )}
       <div className={styles.actions}>
         <Button variant="secondary" onClick={() => onChoose('mine')}>

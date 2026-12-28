@@ -6,12 +6,31 @@ const DAY_MS = 86_400_000;
 /** The time zone of this computer, such as Asia/Kolkata. */
 export const localZone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone;
 
+const clocks = new Map<string, Intl.DateTimeFormat>(); // Making one is slow, and a month needs many.
+
 /** What a clock in the zone shows, as "2026-03-03 17:00:00". */
 export function wallClock(milliseconds: number, zone = localZone()): string {
-  // Swedish writes dates in exactly this form.
-  const style = { dateStyle: 'short', timeStyle: 'medium', timeZone: zone } as const;
-  return new Intl.DateTimeFormat('sv-SE', style).format(milliseconds);
+  let clock = clocks.get(zone);
+  if (!clock) {
+    // Swedish writes dates in exactly this form.
+    const style = { dateStyle: 'short', timeStyle: 'medium', timeZone: zone } as const;
+    clock = new Intl.DateTimeFormat('sv-SE', style);
+    clocks.set(zone, clock);
+  }
+  return clock.format(milliseconds);
 }
+
+/** How far the clocks of a zone are ahead of UTC at a moment, in milliseconds. */
+export const zoneOffset = (at: number, zone: string): number =>
+  Date.parse(`${wallClock(at, zone).replace(' ', 'T')}Z`) - Math.floor(at / 1000) * 1000;
+
+/** Counts whole days on the calendar, so a clock change cannot shift the result. */
+export const addDays = (day: string, days: number): string =>
+  new Date(Date.parse(day) + days * DAY_MS).toISOString().slice(0, 10);
+
+/** Writes a day such as "2026-03-03" in the user's own style. */
+export const showDay = (day: string, style: Intl.DateTimeFormatOptions): string =>
+  new Intl.DateTimeFormat(undefined, { ...style, timeZone: 'UTC' }).format(Date.parse(day));
 
 export const today = (now = Date.now()): string => wallClock(now).slice(0, 10);
 
@@ -21,10 +40,9 @@ export const today = (now = Date.now()): string => wallClock(now).slice(0, 10);
  */
 export function toInstant(date: string, time: string, zone: string): string | null {
   const wanted = Date.parse(`${date}T${time}:00Z`);
-  const offset = (at: number) => Date.parse(`${wallClock(at, zone).replace(' ', 'T')}Z`) - at;
   // The offset depends on the moment, which is not known yet. The second step corrects the first.
-  const guess = wanted - offset(wanted);
-  const at = wanted - offset(guess);
+  const guess = wanted - zoneOffset(wanted, zone);
+  const at = wanted - zoneOffset(guess, zone);
   return wallClock(at, zone) === `${date} ${time}:00` ? new Date(at).toISOString() : null;
 }
 
@@ -45,11 +63,10 @@ function formatDay(day: string, now: number): string {
   if (distance === 0) return 'Today';
   if (distance === 1) return 'Tomorrow';
   if (distance === -1) return 'Yesterday';
-  return new Intl.DateTimeFormat(undefined, {
+  return showDay(day, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     year: day.slice(0, 4) === current.slice(0, 4) ? undefined : 'numeric',
-    timeZone: 'UTC',
-  }).format(Date.parse(day));
+  });
 }

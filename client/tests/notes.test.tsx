@@ -164,7 +164,7 @@ test('a note can be pinned, deleted and brought back', async () => {
   await user.click(button('Delete note'));
   await user.click(button('Move to trash'));
   await waitFor(() => expect(screen.queryByText('Cutover plan')).not.toBeInTheDocument());
-  expect(screen.queryByLabelText('Text')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByLabelText('Text')).not.toBeInTheDocument());
   await user.click(button('Undo'));
   expect(await screen.findByText('Cutover plan')).toBeInTheDocument();
 });

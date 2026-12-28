@@ -9,14 +9,17 @@
 
   label {
     position: relative;
-    display: grid;
-    place-items: center;
+    display: block;
     height: 32px;
     padding: 0 var(--space-3);
     border-radius: var(--radius-md);
     color: var(--text-2);
-    text-transform: capitalize;
+    line-height: 32px;
     cursor: pointer;
+
+    &::first-letter {
+      text-transform: uppercase;
+    }
 
     &:has(:checked) {
       background: var(--bg-surface);

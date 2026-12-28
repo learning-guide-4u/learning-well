@@ -33,6 +33,9 @@ test('tells the usual problems apart', async () => {
   server.use(http.get(STATUS_URL, () => errorAnswer(504, 'timed_out', 'Too slow.')));
   expect(await failureOf()).toMatchObject({ kind: 'timed_out', message: 'Too slow.' });
 
+  server.use(http.get(STATUS_URL, () => errorAnswer(429, 'too_many_requests', 'Wait.')));
+  expect(await failureOf()).toMatchObject({ kind: 'too_many', message: 'Wait.' });
+
   server.use(http.get(STATUS_URL, () => errorAnswer(500, 'internal', 'Look in the log.')));
   expect(await failureOf()).toMatchObject({ kind: 'server', message: 'Look in the log.' });
 });

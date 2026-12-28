@@ -110,12 +110,20 @@ function explainAnswer(status: number, answer: unknown, address: string): Failur
       { runId },
     );
   }
-  if (code === 'changed_elsewhere' && conflict) {
+  if (code === 'changed_elsewhere') {
     const title = 'This changed somewhere else.';
+    // A file has no conflict to show, but the message says what happened to it.
+    if (!conflict) return failure('changed_elsewhere', title, message, { runId });
     return failure('changed_elsewhere', title, 'Nothing was saved.', { runId, conflict });
+  }
+  if (code === 'outside_folders') {
+    return failure('outside', 'This is outside the folders you allowed.', message, { runId });
   }
   if (code === 'timed_out') {
     return failure('timed_out', 'The backend took too long.', message, { runId });
+  }
+  if (code === 'too_many_requests') {
+    return failure('too_many', 'Lumi is very busy.', message, { runId });
   }
   if (status >= 500) return failure('server', 'The backend had a problem.', message, { runId });
   return failure('refused', 'The backend refused this.', message, { fields, runId });

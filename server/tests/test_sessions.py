@@ -16,6 +16,7 @@ from app.core.sessions import (
 )
 from app.core.settings import SettingsStore
 from app.main import create_app
+from tests.conftest import LocalClient
 
 TOKEN = "a-token-only-for-tests"
 START = datetime(2026, 3, 2, 9, 0, tzinfo=UTC)
@@ -41,7 +42,7 @@ def signer() -> SessionSigner:
 
 @pytest.fixture
 def client(store: SettingsStore) -> TestClient:
-    return TestClient(make_app(store, TOKEN))
+    return LocalClient(make_app(store, TOKEN))
 
 
 def make_app(store: SettingsStore, api_token: str) -> FastAPI:
@@ -132,9 +133,9 @@ def test_session_ends_and_says_so(client: TestClient, signer: SessionSigner, clo
 def test_session_survives_a_restart_but_not_a_new_api_token(store: SettingsStore) -> None:
     before = SessionSigner(SecretStr(TOKEN)).sign_in(TOKEN).token.get_secret_value()
 
-    restarted = TestClient(make_app(store, TOKEN))
+    restarted = LocalClient(make_app(store, TOKEN))
     assert restarted.get("/api/v1/status", headers=bearer(before)).status_code == 200
-    assert error_code(TestClient(make_app(store, "a-new-api-token-for-tests")), before) == (
+    assert error_code(LocalClient(make_app(store, "a-new-api-token-for-tests")), before) == (
         "token_rejected"
     )
 

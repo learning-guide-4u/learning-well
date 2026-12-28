@@ -1,10 +1,11 @@
-"""Commands: setup, run, open, settings, activity, load-samples and undo-upgrade."""
+"""Commands: setup, run, open, settings, activity, load-samples, hooks and undo-upgrade."""
 
 import argparse
 import asyncio
 import logging
 import secrets
 import socket
+import subprocess
 import sys
 import webbrowser
 from collections.abc import Sequence
@@ -38,7 +39,9 @@ from app.core.settings import (
     lumi_home,
 )
 from app.main import create_app
+from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
+from app.services.hooks import add_hook, script_folders
 from app.services.sample_data import Report, load_sample_data
 
 logger = logging.getLogger(__name__)
@@ -189,11 +192,49 @@ def load_samples(home: Path, folder: Path) -> None:
     print(f"Added {added}.")
     if report.already_there:
         print(f"{report.already_there} entries were loaded before and stay as they are.")
+    if report.completed:
+        print(f"{report.completed} of them got the details that Lumi could not store before.")
     for name, fields in report.left_out.items():
         if fields:
             print(f"{name}: Lumi cannot store these fields yet: {', '.join(sorted(fields))}.")
     for problem in report.problems:
         print(problem)
+
+
+def manage_hooks(home: Path, options: argparse.Namespace) -> None:
+    """Add, remove or list the scripts that are told about changes."""
+    data_folder = SettingsStore(home, load_environment(home)).current.data_folder
+    open_data_folder(data_folder)
+    upgrade_database(data_folder)
+
+    async def work() -> None:
+        database = Database(data_folder)
+        store = HookStore(database)
+        try:
+            if options.action == "add":
+                hook = await add_hook(store, options.name, options.on, options.script)
+                print(f"Added. {hook.name} hears about: {', '.join(hook.changes)}")
+                print("From now on Lumi itself never changes files in these folders:")
+                for folder in script_folders([hook]):
+                    print(f"  {folder}")
+            elif options.action == "remove":
+                await store.remove(options.name)
+                print("Removed.")
+            elif options.action == "told":
+                messages, total = await store.messages(0, 20)
+                for item in reversed(messages):
+                    time = item.created_at.astimezone().strftime("%Y-%m-%d %H:%M:%S")
+                    answer = item.answer.splitlines()[-1] if item.answer else ""
+                    print(f"{time}  {item.status:<8} {item.change:<15} {item.hook}  {answer}")
+                print(f"{total} messages in all.")
+            else:
+                for hook in await store.all():
+                    print(f"{hook.name}: {', '.join(hook.changes)}")
+                    print(f"  {subprocess.list2cmdline(hook.command)}")
+        finally:
+            await database.close()
+
+    asyncio.run(work())
 
 
 def show_settings(home: Path) -> None:
@@ -261,6 +302,22 @@ def main(arguments: Sequence[str] | None = None) -> int:
     commands.add_parser("settings", help="show each setting and where it comes from")
     activity_parser = commands.add_parser("activity", help="show what Lumi did")
     activity_parser.add_argument("run_id", nargs="?", help="show the steps of one run")
+    hooks_parser = commands.add_parser("hooks", help="tell your own scripts about changes")
+    actions = hooks_parser.add_subparsers(dest="action")
+    add_parser = actions.add_parser("add", help="add a script")
+    add_parser.add_argument("name", help="your name for it")
+    add_parser.add_argument(
+        "--on",
+        action="append",
+        required=True,
+        metavar="CHANGE",
+        help="such as task.completed, or task for every change of a task. Can be repeated",
+    )
+    add_parser.add_argument("script", nargs="+", help="the script, and what to start it with")
+    remove_parser = actions.add_parser("remove", help="remove a script")
+    remove_parser.add_argument("name")
+    actions.add_parser("list", help="show the scripts")
+    actions.add_parser("told", help="show what the scripts were told")
     options = parser.parse_args(arguments)
 
     home = lumi_home()
@@ -275,6 +332,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
             go_back(home, options.confirm)
         elif options.command == "load-samples":
             load_samples(home, options.folder)
+        elif options.command == "hooks":
+            manage_hooks(home, options)
         elif options.command == "activity":
             show_activity(home, options.run_id)
         else:

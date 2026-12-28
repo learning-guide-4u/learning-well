@@ -2,7 +2,7 @@ import type { Failure, FailureKind } from '@/types/failure';
 
 const WAITS_MS = [800, 2_500];
 /** Problems that often go away by themselves. */
-const WORTH_RETRYING: FailureKind[] = ['unreachable', 'timed_out', 'server'];
+const WORTH_RETRYING: FailureKind[] = ['unreachable', 'timed_out', 'server', 'too_many'];
 
 export const TRIES = WAITS_MS.length + 1;
 

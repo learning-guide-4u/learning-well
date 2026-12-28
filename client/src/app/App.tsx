@@ -8,6 +8,8 @@ import { useAppSelector } from '@/store/store';
 // Loaded when first opened, so that the first screen stays fast.
 const TasksPage = lazy(() => import('@/pages/TasksPage/TasksPage'));
 const NotesPage = lazy(() => import('@/pages/NotesPage/NotesPage'));
+const CalendarPage = lazy(() => import('@/pages/CalendarPage/CalendarPage'));
+const FilesPage = lazy(() => import('@/pages/FilesPage/FilesPage'));
 const TrashPage = lazy(() => import('@/pages/TrashPage/TrashPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage/SettingsPage'));
 
@@ -19,6 +21,8 @@ export function App() {
         <Route path="/" element={<HomePage />} />
         <Route path="/tasks" element={<TasksPage />} />
         <Route path="/notes" element={<NotesPage />} />
+        <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/files" element={<FilesPage />} />
         <Route path="/trash" element={<TrashPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>

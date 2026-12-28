@@ -8,7 +8,9 @@ export type FailureKind =
   | 'link_rejected'
   | 'not_lumi'
   | 'changed_elsewhere'
+  | 'outside'
   | 'refused'
+  | 'too_many'
   | 'server'
   | 'cancelled';
 
@@ -20,6 +22,6 @@ export interface Failure {
   fields: FieldProblem[];
   /** Leads to the backend's own record of what happened. */
   runId: string | null;
-  /** Both versions, only with the kind changed_elsewhere. */
+  /** Both versions, only for a record that changed_elsewhere. */
   conflict?: Conflict;
 }

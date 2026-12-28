@@ -61,7 +61,7 @@ test('pages can be turned, and an empty last page is left by itself', async () =
   await user.click(await screen.findByRole('button', { name: 'Next page' }));
 
   expect(await screen.findByText('21–21 of 21')).toBeInTheDocument();
-  await user.click(button('Task 20'));
+  await user.click(await screen.findByRole('button', { name: 'Task 20' }));
   await user.click(await screen.findByRole('button', { name: 'Delete' }));
   await user.click(button('Move to trash'));
   expect(await screen.findByText('1–20 of 20')).toBeInTheDocument();

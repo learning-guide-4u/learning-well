@@ -1,4 +1,4 @@
-"""What the routes share: the access check, the settings and the records."""
+"""What the routes share: the access check, the settings, the records, files and hooks."""
 
 from typing import Annotated
 
@@ -7,7 +7,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.sessions import Session, SessionSigner
 from app.core.settings import SettingsStore
+from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
+from app.services.files import FileService
 
 _bearer = HTTPBearer(auto_error=False, description="The access_token from POST /api/v1/session")
 
@@ -44,3 +46,19 @@ def get_records(request: Request) -> RecordStore:
 
 
 Records = Annotated[RecordStore, Depends(get_records)]
+
+
+def get_files(request: Request) -> FileService:
+    files: FileService = request.app.state.files
+    return files
+
+
+Files = Annotated[FileService, Depends(get_files)]
+
+
+def get_hooks(request: Request) -> HookStore:
+    hooks: HookStore = request.app.state.hooks
+    return hooks
+
+
+Hooks = Annotated[HookStore, Depends(get_hooks)]

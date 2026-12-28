@@ -8,7 +8,7 @@ from uuid import UUID
 
 import pytest
 
-from app.core.database import DATABASE_NAME, Database, undo_upgrade, upgrade_database
+from app.core.database import DATABASE_NAME, Database, upgrade_database
 from app.core.records import (
     Conversation,
     Message,
@@ -22,6 +22,7 @@ from app.core.records import (
     TaskStatus,
 )
 from app.repositories.records import Found, Page, Query, RecordStore, Sort
+from tests.conftest import undo_until
 
 ME = Role.USER
 
@@ -218,7 +219,7 @@ def test_what_was_saved_before_the_search_existed_is_found(folder: Path) -> None
         assert (await records.find(Query(words="older history"))).total == 1
 
     with_records(folder, work)
-    undo_upgrade(folder)
+    undo_until(folder, "0002")
     with closing(sqlite3.connect(folder / DATABASE_NAME)) as connection:
         assert connection.execute("SELECT count(*) FROM search").fetchone() == (0,)
     upgrade_database(folder)

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app.core.data_folder import create_data_folder
 from app.core.observability import latest_runs, read_run
 from app.core.settings import SettingsStore, has_llm_key
-from tests.conftest import TOKEN, sign_in
+from tests.conftest import TOKEN, LocalClient, sign_in
 
 CLIENT = "http://127.0.0.1:5173"
 
@@ -22,7 +22,7 @@ def saved_file(store: SettingsStore) -> dict[str, object]:
 
 
 def test_health_needs_no_token(app: FastAPI) -> None:
-    response = TestClient(app).get("/health")
+    response = LocalClient(app).get("/health")
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
@@ -36,7 +36,7 @@ def test_health_needs_no_token(app: FastAPI) -> None:
 @pytest.mark.parametrize("path", ["/api/v1/status", "/api/v1/settings"])
 def test_request_without_a_session_is_refused(app: FastAPI, path: str, header: str | None) -> None:
     headers = {b"Authorization": header.encode()} if header else {}
-    response = TestClient(app).get(path, headers=headers)
+    response = LocalClient(app).get(path, headers=headers)
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "token_rejected"
@@ -44,11 +44,12 @@ def test_request_without_a_session_is_refused(app: FastAPI, path: str, header: s
 
 
 def test_every_api_route_except_signing_in_needs_a_session(app: FastAPI) -> None:
-    client = TestClient(app)
+    client = LocalClient(app)
     paths = client.get("/openapi.json").json()["paths"]
     every = {(path, method) for path in paths for method in paths[path]}
     open_to_all = {
         ("/health", "get"),
+        ("/api/versions", "get"),
         ("/api/v1/session", "post"),
         ("/api/v1/session/link", "post"),
     }
@@ -171,7 +172,7 @@ def test_edited_file_is_followed_while_running(
             time.sleep(0.01)
         raise AssertionError(f"{field} did not change")
 
-    with TestClient(app, headers=sign_in(app)) as client:
+    with LocalClient(app, headers=sign_in(app)) as client:
         store.file.write_text('{"request_timeout_seconds": 7}', encoding="utf-8")
         wait_until("request_timeout_seconds", 7)
 
@@ -265,7 +266,7 @@ def test_slow_request_is_stopped(app: FastAPI, client: TestClient, store: Settin
     [(CLIENT, True), ("https://example.com", False), ("http://127.0.0.1:9999", False)],
 )
 def test_only_the_client_may_call_from_a_browser(app: FastAPI, origin: str, allowed: bool) -> None:
-    response = TestClient(app).options(
+    response = LocalClient(app).options(
         "/api/v1/settings",
         headers={
             "Origin": origin,
@@ -279,7 +280,7 @@ def test_only_the_client_may_call_from_a_browser(app: FastAPI, origin: str, allo
 
 
 def test_documentation_page_loads_nothing_from_the_internet(app: FastAPI) -> None:
-    client = TestClient(app)
+    client = LocalClient(app)
     page = client.get("/docs")
 
     assert page.status_code == 200

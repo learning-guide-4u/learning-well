@@ -34,6 +34,15 @@ def find_secrets(environment: Mapping[str, str]) -> list[str]:
     return [value for name, value in environment.items() if _SECRET_NAME.search(name)]
 
 
+def without_secrets(environment: Mapping[str, str]) -> dict[str, str]:
+    """Return the variables that another program may see."""
+    return {
+        name: value
+        for name, value in environment.items()
+        if not _SECRET_NAME.search(name.upper()) and not name.upper().startswith("LUMI_")
+    }
+
+
 class Redactor:
     """Replaces known secrets, and anything that looks sensitive, with [hidden]."""
 

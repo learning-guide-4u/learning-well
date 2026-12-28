@@ -8,12 +8,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, SerializeAsAny
 from starlette.exceptions import HTTPException
 
+from app.core.boundary import OutsideError, PathError
 from app.core.errors import LumiError
 from app.core.observability import current_run_id
 from app.core.records import Record, RecordError
 from app.core.sessions import LinkRejectedError, SessionExpiredError, SessionRejectedError
 from app.core.settings import SettingsError
 from app.repositories.records import ChangedElsewhereError, NotFoundError
+from app.services.files import FileChangedError
 
 
 class ErrorCode(StrEnum):
@@ -26,7 +28,12 @@ class ErrorCode(StrEnum):
     CHANGED_ELSEWHERE = "changed_elsewhere"
     METHOD_NOT_ALLOWED = "method_not_allowed"
     INVALID_INPUT = "invalid_input"
+    OUTSIDE_FOLDERS = "outside_folders"
     REFUSED = "refused"
+    WRONG_ADDRESS = "wrong_address"
+    TOO_LARGE = "too_large"
+    TOO_MANY_REQUESTS = "too_many_requests"
+    VERSION_ENDED = "version_ended"
     TIMED_OUT = "timed_out"
     INTERNAL = "internal"
 
@@ -78,6 +85,7 @@ def error_response(
     fields: list[FieldProblem] | None = None,
     run_id: str | None = None,
     conflict: Conflict | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     body = ErrorBody(
         code=code,
@@ -86,8 +94,9 @@ def error_response(
         run_id=run_id or current_run_id(),
         conflict=conflict,
     )
-    headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
-    return JSONResponse({"error": body.model_dump(mode="json")}, status, headers)
+    all_headers = {"WWW-Authenticate": "Bearer"} if status == 401 else {}
+    all_headers |= headers or {}
+    return JSONResponse({"error": body.model_dump(mode="json")}, status, all_headers)
 
 
 def add_error_handlers(app: FastAPI) -> None:
@@ -138,6 +147,19 @@ def add_error_handlers(app: FastAPI) -> None:
         )
         code = ErrorCode.CHANGED_ELSEWHERE
         return error_response(409, code, str(error), conflict=conflict)
+
+    @app.exception_handler(FileChangedError)
+    async def file_changed(_: Request, error: FileChangedError) -> JSONResponse:
+        return error_response(409, ErrorCode.CHANGED_ELSEWHERE, str(error))
+
+    @app.exception_handler(OutsideError)
+    async def outside(_: Request, error: OutsideError) -> JSONResponse:
+        return error_response(403, ErrorCode.OUTSIDE_FOLDERS, str(error))
+
+    @app.exception_handler(PathError)
+    async def path_error(_: Request, error: PathError) -> JSONResponse:
+        fields = [FieldProblem(field="path", message=str(error))]
+        return error_response(422, ErrorCode.INVALID_INPUT, "Nothing was saved.", fields)
 
     @app.exception_handler(LumiError)
     async def lumi_error(_: Request, error: LumiError) -> JSONResponse:
