@@ -54,6 +54,7 @@ export async function request<T>(
       credentials: 'omit',
       redirect: 'error', // A redirect could send the token to another address.
     });
+    if (response.status === 204) return { data: undefined as T }; // Done, with nothing to tell.
     const answer = parseJson(await response.text());
     if (response.ok && answer !== undefined) return { data: answer as T };
     return { failure: explainAnswer(response.status, answer, address) };
@@ -89,7 +90,7 @@ function explainAnswer(status: number, answer: unknown, address: string): Failur
       'Another program may be using this port. Check the port in the backend settings.',
     );
   }
-  const { code, message, fields, run_id: runId } = answer.error;
+  const { code, message, fields, run_id: runId, conflict } = answer.error;
   if (code === 'session_expired') {
     return failure('session_expired', 'Your session has ended.', message, { runId });
   }
@@ -109,6 +110,10 @@ function explainAnswer(status: number, answer: unknown, address: string): Failur
       { runId },
     );
   }
+  if (code === 'changed_elsewhere' && conflict) {
+    const title = 'This changed somewhere else.';
+    return failure('changed_elsewhere', title, 'Nothing was saved.', { runId, conflict });
+  }
   if (code === 'timed_out') {
     return failure('timed_out', 'The backend took too long.', message, { runId });
   }
@@ -120,7 +125,7 @@ function failure(
   kind: FailureKind,
   title: string,
   message: string,
-  extra: Partial<Pick<Failure, 'fields' | 'runId'>> = {},
+  extra: Partial<Pick<Failure, 'fields' | 'runId' | 'conflict'>> = {},
 ): Failure {
   return { kind, title, message, fields: [], runId: null, ...extra };
 }

@@ -6,6 +6,9 @@ import { HomePage } from '@/pages/HomePage/HomePage';
 import { useAppSelector } from '@/store/store';
 
 // Loaded when first opened, so that the first screen stays fast.
+const TasksPage = lazy(() => import('@/pages/TasksPage/TasksPage'));
+const NotesPage = lazy(() => import('@/pages/NotesPage/NotesPage'));
+const TrashPage = lazy(() => import('@/pages/TrashPage/TrashPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage/SettingsPage'));
 
 export function App() {
@@ -14,6 +17,9 @@ export function App() {
       <Route path="/connect" element={<ConnectPage />} />
       <Route element={<ConnectedArea />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/tasks" element={<TasksPage />} />
+        <Route path="/notes" element={<NotesPage />} />
+        <Route path="/trash" element={<TrashPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

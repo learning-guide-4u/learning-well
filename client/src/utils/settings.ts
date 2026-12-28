@@ -13,6 +13,17 @@ interface Field {
 const FIELDS: Record<string, Field> = {
   request_timeout_seconds: { label: 'Request time-out (seconds)', range: [1, 300] },
   log_level: { label: 'Log level', options: ['debug', 'info', 'warning', 'error'] },
+  trash_days: {
+    label: 'Keep deleted items (days)',
+    range: [1, 365],
+    help: 'After this time they are removed for good.',
+  },
+  old_item_days: {
+    label: 'Keep forgotten items (days)',
+    range: [30, 3650],
+    help: 'Finished tasks and chats that nobody touched then go to the trash. Older versions are removed.',
+  },
+  activity_days: { label: 'Keep activity records (days)', range: [1, 3650] },
   api_port: { label: 'API port', range: [1024, 65535] },
   data_folder: {
     label: 'Data folder',

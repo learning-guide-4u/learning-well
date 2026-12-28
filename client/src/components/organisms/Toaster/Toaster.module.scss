@@ -1,0 +1,59 @@
+.toaster {
+  position: fixed;
+  z-index: 30;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  display: grid;
+  justify-items: end;
+  gap: var(--space-2);
+  max-width: calc(100vw - 40px);
+}
+
+/* Beside an open panel, so that a message never covers its Save button */
+@media (min-width: 1280px) {
+  :global(body:has(dialog[open])) .toaster {
+    right: 400px;
+  }
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-3);
+  color: var(--success-text);
+  animation: arrive var(--dur-base) ease-out;
+
+  > span:nth-child(2) {
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  button {
+    min-height: 32px;
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--primary-text);
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}
+
+.error {
+  color: var(--error-text);
+}
+
+@keyframes arrive {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}

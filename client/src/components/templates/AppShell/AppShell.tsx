@@ -5,14 +5,18 @@ import styles from './AppShell.module.scss';
 interface AppShellProps {
   title: string;
   navigation: NavItem[][];
+  search: ReactNode;
   status: ReactNode;
   /** Only the most serious problem. */
   banner: ReactNode;
+  /** False while it is not yet known whether there is a banner. */
+  isReady: boolean;
   children: ReactNode;
 }
 
 /** The frame around every screen: left rail, top bar, one banner and the content. */
-export function AppShell({ title, navigation, status, banner, children }: AppShellProps) {
+export function AppShell(props: AppShellProps) {
+  const { title, navigation, search, status, banner, isReady, children } = props;
   return (
     <div className={styles.shell}>
       <title>{`${title} · Lumi`}</title>
@@ -23,11 +27,12 @@ export function AppShell({ title, navigation, status, banner, children }: AppShe
       <div className={styles.column}>
         <header className={styles.bar}>
           <h1>{title}</h1>
+          {search}
           {status}
         </header>
         {banner}
-        <main id="content" tabIndex={-1} className={styles.content}>
-          {children}
+        <main id="content" tabIndex={-1} className={styles.content} hidden={!isReady}>
+          {isReady && children}
         </main>
       </div>
     </div>

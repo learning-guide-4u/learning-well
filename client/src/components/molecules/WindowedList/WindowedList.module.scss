@@ -1,0 +1,48 @@
+.box {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-surface);
+
+  ul {
+    position: relative;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+.row {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-2) var(--space-3);
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--bg-sunken);
+  }
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+.active,
+.active:hover {
+  background: var(--primary-soft);
+}

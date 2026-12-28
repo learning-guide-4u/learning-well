@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/atoms/Button/Button';
 import { Card } from '@/components/atoms/Card/Card';
 import { Pill } from '@/components/atoms/Pill/Pill';
+import { ListSkeleton } from '@/components/molecules/ListState/ListState';
 import { Notice } from '@/components/molecules/Notice/Notice';
 import { SegmentedControl } from '@/components/molecules/SegmentedControl/SegmentedControl';
 import { SettingsTable } from '@/components/organisms/SettingsTable/SettingsTable';
@@ -34,18 +35,7 @@ export default function SettingsPage() {
   return (
     <div className={styles.page}>
       <div>
-        {showSkeleton && (
-          <div role="status" className={styles.skeleton}>
-            <span className="visually-hidden">Loading settings…</span>
-            {[1, 2, 3, 4, 5].map((row) => (
-              <div key={row}>
-                <span />
-                <span />
-                <span />
-              </div>
-            ))}
-          </div>
-        )}
+        {showSkeleton && <ListSkeleton label="Loading settings…" rows={5} />}
         {!showSkeleton && settings && (
           <SettingsTable
             settings={settings}
@@ -64,18 +54,21 @@ export default function SettingsPage() {
           </div>
         )}
       </div>
-      <aside className={styles.side}>
-        <ConnectionCard />
-        <AppearanceCard />
-        <Card title="Which value wins">
-          <ol>
-            <li>Command line</li>
-            <li>Environment or .env file</li>
-            <li>Settings file</li>
-            <li>Built-in default</li>
-          </ol>
-        </Card>
-      </aside>
+      {/* Not before the table, which would push these cards down in a narrow window. */}
+      {!isLoading && !showSkeleton && (
+        <aside className={styles.side}>
+          <ConnectionCard />
+          <AppearanceCard />
+          <Card title="Which value wins">
+            <ol>
+              <li>Command line</li>
+              <li>Environment or .env file</li>
+              <li>Settings file</li>
+              <li>Built-in default</li>
+            </ol>
+          </Card>
+        </aside>
+      )}
     </div>
   );
 }

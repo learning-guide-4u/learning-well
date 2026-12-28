@@ -39,6 +39,9 @@ class Settings(BaseModel):
     log_level: Literal["debug", "info", "warning", "error"] = "info"
     api_port: int = Field(default=8000, ge=1024, le=65535)
     data_folder: Path
+    trash_days: int = Field(default=30, ge=1, le=365)
+    old_item_days: int = Field(default=365, ge=30, le=3650)
+    activity_days: int = Field(default=90, ge=1, le=3650)
     allowed_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
 
     @field_validator("log_level", mode="before")

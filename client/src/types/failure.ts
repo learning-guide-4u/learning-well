@@ -1,4 +1,4 @@
-import type { FieldProblem } from './api';
+import type { Conflict, FieldProblem } from './api';
 
 export type FailureKind =
   | 'unreachable'
@@ -7,6 +7,7 @@ export type FailureKind =
   | 'session_expired'
   | 'link_rejected'
   | 'not_lumi'
+  | 'changed_elsewhere'
   | 'refused'
   | 'server'
   | 'cancelled';
@@ -19,4 +20,6 @@ export interface Failure {
   fields: FieldProblem[];
   /** Leads to the backend's own record of what happened. */
   runId: string | null;
+  /** Both versions, only with the kind changed_elsewhere. */
+  conflict?: Conflict;
 }

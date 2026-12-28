@@ -21,40 +21,6 @@
   gap: var(--space-3);
 }
 
-/* The same shape as the rows of the table */
-.skeleton {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-2xl);
-  background: var(--bg-surface);
-
-  div {
-    display: grid;
-    grid-template-columns: 1fr 2fr 1fr;
-    align-items: center;
-    gap: var(--space-6);
-    height: 54px;
-    padding: 0 var(--space-3);
-  }
-
-  div + div {
-    border-top: 1px solid var(--border);
-  }
-
-  div > span {
-    height: 10px;
-    border-radius: var(--radius-sm);
-    background: linear-gradient(90deg, var(--bg-sunken), var(--border), var(--bg-sunken));
-    background-size: 200% 100%;
-    animation: shimmer 1.4s linear infinite;
-  }
-}
-
-@keyframes shimmer {
-  from {
-    background-position: 200% 0;
-  }
-}
-
 @media (max-width: 1279px) {
   .page {
     grid-template-columns: minmax(0, 1fr);
@@ -62,11 +28,5 @@
 
   .side {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton div > span {
-    animation: none;
   }
 }

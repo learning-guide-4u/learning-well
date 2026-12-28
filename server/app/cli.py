@@ -1,6 +1,7 @@
-"""Commands: setup, run, open, settings and activity."""
+"""Commands: setup, run, open, settings, activity, load-samples and undo-upgrade."""
 
 import argparse
+import asyncio
 import logging
 import secrets
 import socket
@@ -13,6 +14,7 @@ from urllib.parse import urlencode, urlsplit
 import uvicorn
 
 from app.core.data_folder import create_data_folder, open_data_folder
+from app.core.database import Database, undo_upgrade, upgrade_database
 from app.core.errors import LumiError
 from app.core.logs import configure_logging, set_log_level
 from app.core.observability import (
@@ -36,6 +38,8 @@ from app.core.settings import (
     lumi_home,
 )
 from app.main import create_app
+from app.repositories.records import RecordStore
+from app.services.sample_data import Report, load_sample_data
 
 logger = logging.getLogger(__name__)
 
@@ -79,6 +83,8 @@ def run(home: Path, overrides: dict[str, str]) -> None:
     with recorder.run("start-up", port=settings.api_port):
         require_free_port(settings.api_port)
         configure_logging(settings.data_folder, settings.log_level, redactor)
+        with recorder.step("database upgrade") as step:
+            step.add(changed=upgrade_database(settings.data_folder))
     store.listeners.append(lambda changed: set_log_level(changed.log_level))
     logger.info("Starting Lumi on http://%s:%d", HOST, settings.api_port)
     llm_key_present = has_llm_key(environment)
@@ -125,7 +131,7 @@ def open_app(home: Path) -> None:
     if not is_answering(page_port):
         raise LumiError(
             f"Nothing answers at {page}. "
-            "Start the client first: npm.cmd run dev, in the client folder"
+            "Start the client first: npm.cmd start, in the client folder"
         )
     code = SessionSigner(load_api_token(environment)).create_link_code()
     # The browser never sends the part after # to a server, so the code stays out of its logs.
@@ -142,6 +148,52 @@ def is_answering(port: int) -> bool:
             return True
     except OSError:
         return False
+
+
+def go_back(home: Path, confirmed: bool) -> None:
+    """Undo the last change to the database structure."""
+    settings = SettingsStore(home, load_environment(home)).current
+    open_data_folder(settings.data_folder)
+    if not confirmed:
+        raise LumiError(
+            "This changes the database back to the structure of the previous release. "
+            "What only the new structure can hold is lost. A backup is made first. "
+            "If you are sure, run: python -m app undo-upgrade --confirm"
+        )
+    if is_answering(settings.api_port):
+        raise LumiError("Stop Lumi first.")
+    copy = undo_upgrade(settings.data_folder)
+    print(f"Done. The backup is {copy}")
+    print("Now start the previous release of Lumi. This release would upgrade the database again.")
+
+
+def load_samples(home: Path, folder: Path) -> None:
+    """Add the sample data to the database. Safe to run again, also while Lumi is running."""
+    environment = load_environment(home)
+    data_folder = SettingsStore(home, environment).current.data_folder
+    open_data_folder(data_folder)
+    recorder.configure(data_folder, Redactor(find_secrets(environment)))
+    upgrade_database(data_folder)
+
+    async def load() -> Report:
+        database = Database(data_folder)
+        try:
+            return await load_sample_data(folder, RecordStore(database))
+        finally:
+            await database.close()
+
+    with recorder.run("load samples") as run:
+        report = asyncio.run(load())
+        run.add(added=report.added.total(), problems=len(report.problems))
+    added = ", ".join(f"{kind}: {count}" for kind, count in report.added.items()) or "nothing new"
+    print(f"Added {added}.")
+    if report.already_there:
+        print(f"{report.already_there} entries were loaded before and stay as they are.")
+    for name, fields in report.left_out.items():
+        if fields:
+            print(f"{name}: Lumi cannot store these fields yet: {', '.join(sorted(fields))}.")
+    for problem in report.problems:
+        print(problem)
 
 
 def show_settings(home: Path) -> None:
@@ -200,6 +252,12 @@ def main(arguments: Sequence[str] | None = None) -> int:
         help="change a setting for this run only",
     )
     commands.add_parser("open", help="open Lumi in the browser, already signed in")
+    back_parser = commands.add_parser(
+        "undo-upgrade", help="change the database back for the previous release"
+    )
+    back_parser.add_argument("--confirm", action="store_true", help="do it")
+    samples_parser = commands.add_parser("load-samples", help="add the sample data")
+    samples_parser.add_argument("folder", type=Path, help="the folder with the sample data")
     commands.add_parser("settings", help="show each setting and where it comes from")
     activity_parser = commands.add_parser("activity", help="show what Lumi did")
     activity_parser.add_argument("run_id", nargs="?", help="show the steps of one run")
@@ -213,6 +271,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
             run(home, dict(options.overrides))
         elif options.command == "open":
             open_app(home)
+        elif options.command == "undo-upgrade":
+            go_back(home, options.confirm)
+        elif options.command == "load-samples":
+            load_samples(home, options.folder)
         elif options.command == "activity":
             show_activity(home, options.run_id)
         else:

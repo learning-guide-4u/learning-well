@@ -4,13 +4,24 @@ What the main words in Lumi mean. The code is in `server/app/core/records.py`.
 
 | Term | Meaning | Its own fields |
 |---|---|---|
-| Task | Something to do | title, status, priority, due, project, notes |
+| Task | Something to do | title, status, priority, due, project (its id), notes |
 | Event | Something in the calendar | title, start, end |
 | Note | Text to keep | title, text, tags, pinned |
-| Conversation | A chat | title |
+| Conversation | A chat | title, whether learning is paused |
 | Message | One thing said in a conversation | conversation, role (user or assistant), text |
+| Project | A name that groups tasks | title |
+| Workflow | A routine that the user defines | title, steps |
+| Memory | A fact that Lumi remembers about the user | text, the record it came from |
 
 Every record also has an `id`, a `version`, and the times it was created and updated, in UTC.
+
+## Links
+
+| Link | When the other one is in the trash | When it is removed for good |
+|---|---|---|
+| Task to project | The task stays and shows no project | The task stays without a project |
+| Message to conversation | The message is hidden too | The message is removed too |
+| Memory to its source | The memory stays | The memory stays and its source is gone |
 
 ## Times
 
@@ -36,6 +47,6 @@ To change the shape of a record:
 
 1. Change the class in `records.py`.
 2. Add one step to `UPGRADES` that turns the previous format into the new one.
-3. Add a new sample file in `server/tests/samples`. Never edit the old ones. A test loads them all.
+3. Add a new sample file in `server/tests/samples`. Never change an old sample. A test loads them all.
 
 A record from a newer release is refused with a request to update Lumi, so nothing in it is lost.

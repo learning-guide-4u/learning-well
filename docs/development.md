@@ -6,6 +6,7 @@
 |---|---|
 | `api/v1` | HTTP routes only, no application rules |
 | `core` | Settings, logging, observability, errors |
+| `migrations` | The numbered steps that change the database structure |
 | `models` | Database tables |
 | `repositories` | Database reads and writes |
 | `schemas` | Request and response shapes |
@@ -14,15 +15,24 @@
 Calls go one way: `api` to `services` to `repositories` to `models`. Folders for jobs, the LLM
 gateway, agents, knowledge, safety and workflows are added in the milestone that needs them.
 
+### Changing the database
+
+The kinds of records are defined in `core/records.py`, and all of them share one table. A new field or a
+new kind therefore needs no change to the database (see [shared terms](shared-terms.md)).
+
+To change the structure itself, change `models/tables.py` and add the next file in `migrations`, such as
+`step_0004_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
+runs the missing steps. A test checks that the steps and the tables agree.
+
 ## Client structure
 
 The components follow atomic design.
 
 | Folder in `client/src` | Purpose | Example |
 |---|---|---|
-| `components/atoms` | Smallest parts | Button, Icon, Badge |
-| `components/molecules` | A few atoms working together | SearchBar, FormField |
-| `components/organisms` | Complete sections | Sidebar, TaskList |
+| `components/atoms` | Smallest parts | Button, Icon, Pill |
+| `components/molecules` | A few atoms working together | SearchBox, FormField |
+| `components/organisms` | Complete sections | NavRail, TaskTable |
 | `components/templates` | Page layouts without data | AppShell |
 | `pages` | Templates filled with real data | TasksPage |
 | `api` | All backend calls | |
@@ -42,6 +52,9 @@ data through props. Only pages connect to the API or the store.
 - **Backend calls:** only `api/request.ts` sends requests. Add new calls to `api/lumiApi.ts`.
 - **Session:** read it only through `api/session.ts`. Never put it, or the API token, in the store, an
   address or a log.
+- **Checks of input:** import `z` from `utils/schema.ts`, not from `zod`. It is smaller, and it follows
+  the security policy of the page.
+- **Saving:** use `saveWithRetry`, with one new save id for each save.
 - **Icons and images:** use the files in `assets`, such as `<Icon name="calendar" />`. Do not paste
   SVG code into components.
 - **Colours, spacing and timing:** use the variables in `assets/tokens/tokens.css`.

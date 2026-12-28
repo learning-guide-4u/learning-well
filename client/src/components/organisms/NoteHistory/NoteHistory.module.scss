@@ -1,0 +1,153 @@
+.history {
+  display: grid;
+  flex: 1;
+  grid-template: auto minmax(0, 1fr) / 200px minmax(0, 1fr);
+  gap: var(--space-2) var(--space-4);
+  min-height: 0;
+}
+
+.every {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  cursor: pointer;
+
+  input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: var(--p700);
+  }
+}
+
+.versions {
+  min-height: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-surface);
+  list-style: none;
+
+  li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  button {
+    width: 100%;
+    min-height: 44px;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-size: 12.5px;
+    line-height: 19px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--bg-sunken);
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+
+    &[aria-current] {
+      background: var(--primary-soft);
+    }
+  }
+
+  span {
+    display: block;
+    color: var(--text-2);
+  }
+}
+
+.comparison {
+  grid-area: 1 / 2 / 3 / 3;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+
+  select {
+    width: auto;
+    max-width: 260px;
+  }
+}
+
+.help {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.lines {
+  flex: 1;
+  min-height: 160px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  th,
+  td {
+    height: 24px;
+    padding: 1px var(--space-3);
+    text-align: left;
+    vertical-align: top;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  th {
+    position: sticky;
+    top: 0;
+    padding-block: var(--space-2);
+    background: var(--bg-sunken);
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+
+  td + td {
+    border-left: 1px solid var(--border);
+  }
+}
+
+.added {
+  background: var(--success-soft);
+  color: var(--success-text);
+}
+
+.removed {
+  background: var(--error-soft);
+  color: var(--error-text);
+}
+
+.missing {
+  background: var(--bg-sunken);
+}
+
+@media (max-width: 1023px) {
+  .history {
+    grid-template: auto 120px minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .comparison {
+    grid-area: auto;
+  }
+}

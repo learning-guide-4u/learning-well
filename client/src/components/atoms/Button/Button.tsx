@@ -4,7 +4,7 @@ import { classNames } from '@/utils/classNames';
 import styles from './Button.module.scss';
 
 interface ButtonProps extends ComponentProps<'button'> {
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   icon?: string;
   /** Shows a spinner and ignores clicks. The button keeps the keyboard focus. */
   loading?: boolean;

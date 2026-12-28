@@ -50,6 +50,24 @@
   }
 }
 
+.ghost {
+  background: none;
+  color: var(--text-2);
+
+  &:hover {
+    background: var(--bg-sunken);
+  }
+}
+
+.danger {
+  background: var(--error-soft);
+  color: var(--error-text);
+
+  &:hover {
+    border-color: currentColor;
+  }
+}
+
 .button.button:disabled {
   border-color: transparent;
   background: var(--bg-sunken);

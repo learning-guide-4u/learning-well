@@ -1,4 +1,4 @@
-"""The shared terms: what a task, event, note, conversation and message are.
+"""The shared terms: what each kind of record is, such as a task or a note.
 
 Records are saved with a format number. When a shape changes, add a step to UPGRADES so that records
 saved in the old shape still load.
@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
-from uuid import UUID, uuid7
+from uuid import UUID, uuid5, uuid7
 from zoneinfo import ZoneInfo, available_timezones
 
 from pydantic import (
@@ -19,6 +19,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    JsonValue,
     ValidationError,
     model_validator,
 )
@@ -27,7 +28,12 @@ from app.core.errors import LumiError
 
 
 class RecordError(LumiError):
-    """A saved record cannot be loaded. Messages never include what the user wrote."""
+    """A record cannot be saved or loaded. Messages never include what the user wrote."""
+
+    def __init__(self, message: str, fields: Mapping[str, str] | None = None) -> None:
+        self.fields = fields or {}
+        """What is wrong with each field that the caller wanted to change."""
+        super().__init__(message)
 
 
 def _replace_broken_characters(value: object) -> object:
@@ -127,7 +133,7 @@ class Task(Record):
     status: TaskStatus = TaskStatus.OPEN
     priority: Priority = Priority.MEDIUM
     due: Moment | Day | None = None
-    project: Title | None = None
+    project_id: UUID | None = None
     notes: Text = Field(default="", max_length=2000)
 
 
@@ -168,6 +174,8 @@ class Conversation(Record):
 
     kind: Literal["conversation"] = "conversation"
     title: Text = Field(default="", max_length=200)
+    learning_paused: bool = False
+    """The user does not want Lumi to remember facts from this chat. M7 follows this."""
 
 
 class Message(Record):
@@ -179,17 +187,55 @@ class Message(Record):
     text: Text
 
 
+class Project(Record):
+    """A name that groups tasks."""
+
+    kind: Literal["project"] = "project"
+    title: Title
+
+
+class Workflow(Record):
+    """A routine that the user defines. M9 decides what a step contains."""
+
+    kind: Literal["workflow"] = "workflow"
+    title: Title
+    steps: tuple[dict[str, JsonValue], ...] = ()
+
+
+class Memory(Record):
+    """A fact that Lumi remembers about the user, and the record it came from."""
+
+    kind: Literal["memory"] = "memory"
+    text: Annotated[Text, AfterValidator(_require_visible_text)]
+    source_id: UUID | None = None
+
+
 RECORD_TYPES: dict[str, type[Record]] = {
     "task": Task,
     "event": Event,
     "note": Note,
     "conversation": Conversation,
     "message": Message,
+    "project": Project,
+    "workflow": Workflow,
+    "memory": Memory,
 }
 
 # For each kind, the steps that turn format 1 into 2, 2 into 3 and so on. Never change an old step.
 Upgrade = Callable[[dict[str, Any]], dict[str, Any]]
 UPGRADES: dict[str, list[Upgrade]] = {kind: [] for kind in RECORD_TYPES}
+
+PROJECT_IDS = UUID("5f0c1f0e-6d0a-4d8e-9b0f-2a4c7e5d1b36")
+
+
+def _use_project_id(task: dict[str, Any]) -> dict[str, Any]:
+    """Format 1 held the name of the project. The same name always gives the same id."""
+    name = task.pop("project", None)
+    task["project_id"] = str(uuid5(PROJECT_IDS, name.strip().casefold())) if name else None
+    return task
+
+
+UPGRADES["task"].append(_use_project_id)
 
 
 def save_record(record: Record) -> dict[str, Any]:
@@ -212,10 +258,30 @@ def load_record(saved: Mapping[str, Any]) -> Record:
         raise RecordError(f"The {kind} was saved by a newer version of Lumi. Update Lumi.")
     for step in steps[found - 1 :]:
         values = step(values)
+    return _build(kind, values, "could not be loaded")
+
+
+def new_record(kind: str, values: Mapping[str, Any]) -> Record:
+    """Build a record from values that another program wrote."""
+    return _build(kind, values, "could not be read")
+
+
+def change_record(record: Record, changes: Mapping[str, Any]) -> Record:
+    """Return a copy with some fields changed. All fields are checked again."""
+    values = record.model_dump(mode="json")
+    return _build(values["kind"], {**values, **changes}, "could not be saved")
+
+
+def _build(kind: str, values: Mapping[str, Any], problem: str) -> Record:
     try:
         return RECORD_TYPES[kind].model_validate(values)
     except ValidationError as error:
-        fields = sorted({str(problem["loc"][0]) for problem in error.errors() if problem["loc"]})
-        where = f" Check: {', '.join(fields)}." if fields else ""
+        # A problem of the whole record, such as an end before the start, has no field.
+        fields = {
+            str(item["loc"][0]): item["msg"].removeprefix("Value error, ")
+            for item in error.errors()
+            if item["loc"]
+        }
+        where = f" Check: {', '.join(sorted(fields))}." if fields else ""
         # "from None" because the original error could be logged with the user's text.
-        raise RecordError(f"The {kind} could not be loaded.{where}") from None
+        raise RecordError(f"The {kind} {problem}.{where}", fields) from None

@@ -1,0 +1,3 @@
+# Lumi runs only on this computer, so there is nothing to hide from search engines.
+User-agent: *
+Disallow:

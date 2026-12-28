@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '@/utils/schema';
 import type { SessionResponse } from '@/types/api';
 import { connectionSchema } from '@/utils/connection';
 
@@ -10,7 +10,7 @@ import { connectionSchema } from '@/utils/connection';
 const KEY = 'lumi.session';
 const SHORTEST_RENEWAL_MS = 60_000;
 
-const sessionSchema = connectionSchema.extend({
+const sessionSchema = z.extend(connectionSchema, {
   /** From this moment on, in milliseconds, the session should be exchanged for a newer one. */
   renewAt: z.number(),
 });

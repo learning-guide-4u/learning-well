@@ -5,13 +5,15 @@ from enum import StrEnum
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, SerializeAsAny
 from starlette.exceptions import HTTPException
 
 from app.core.errors import LumiError
 from app.core.observability import current_run_id
+from app.core.records import Record, RecordError
 from app.core.sessions import LinkRejectedError, SessionExpiredError, SessionRejectedError
 from app.core.settings import SettingsError
+from app.repositories.records import ChangedElsewhereError, NotFoundError
 
 
 class ErrorCode(StrEnum):
@@ -21,6 +23,7 @@ class ErrorCode(StrEnum):
     SESSION_EXPIRED = "session_expired"
     LINK_REJECTED = "link_rejected"
     NOT_FOUND = "not_found"
+    CHANGED_ELSEWHERE = "changed_elsewhere"
     METHOD_NOT_ALLOWED = "method_not_allowed"
     INVALID_INPUT = "invalid_input"
     REFUSED = "refused"
@@ -33,11 +36,26 @@ class FieldProblem(BaseModel):
     message: str
 
 
+class Conflict(BaseModel):
+    """What the user needs to decide between two changes to the same record."""
+
+    mine: SerializeAsAny[Record]
+    theirs: SerializeAsAny[Record]
+    fields: list[str]
+    """The fields that both sides changed."""
+    combined: SerializeAsAny[Record] | None
+    """A suggestion. It is not saved."""
+    lines_to_check: list[int]
+    """The lines of the combined text that both sides changed, counted from 1."""
+
+
 class ErrorBody(BaseModel):
     code: ErrorCode
     message: str
     fields: list[FieldProblem] = []
     run_id: str | None = None
+    conflict: Conflict | None = None
+    """Only with the code changed_elsewhere."""
 
 
 class ErrorResponse(BaseModel):
@@ -59,9 +77,14 @@ def error_response(
     message: str,
     fields: list[FieldProblem] | None = None,
     run_id: str | None = None,
+    conflict: Conflict | None = None,
 ) -> JSONResponse:
     body = ErrorBody(
-        code=code, message=message, fields=fields or [], run_id=run_id or current_run_id()
+        code=code,
+        message=message,
+        fields=fields or [],
+        run_id=run_id or current_run_id(),
+        conflict=conflict,
     )
     headers = {"WWW-Authenticate": "Bearer"} if status == 401 else None
     return JSONResponse({"error": body.model_dump(mode="json")}, status, headers)
@@ -92,6 +115,30 @@ def add_error_handlers(app: FastAPI) -> None:
         ]
         return error_response(422, ErrorCode.INVALID_INPUT, "Nothing was saved.", fields)
 
+    @app.exception_handler(NotFoundError)
+    async def not_found(_: Request, error: NotFoundError) -> JSONResponse:
+        return error_response(404, ErrorCode.NOT_FOUND, str(error))
+
+    @app.exception_handler(RecordError)
+    async def record_error(_: Request, error: RecordError) -> JSONResponse:
+        if not error.fields:
+            return error_response(400, ErrorCode.REFUSED, str(error))
+        fields = [FieldProblem(field=name, message=text) for name, text in error.fields.items()]
+        return error_response(422, ErrorCode.INVALID_INPUT, "Nothing was saved.", fields)
+
+    @app.exception_handler(ChangedElsewhereError)
+    async def changed_elsewhere(_: Request, error: ChangedElsewhereError) -> JSONResponse:
+        combined, lines = error.suggest() or (None, [])
+        conflict = Conflict(
+            mine=error.mine,
+            theirs=error.theirs,
+            fields=error.fields,
+            combined=combined,
+            lines_to_check=lines,
+        )
+        code = ErrorCode.CHANGED_ELSEWHERE
+        return error_response(409, code, str(error), conflict=conflict)
+
     @app.exception_handler(LumiError)
     async def lumi_error(_: Request, error: LumiError) -> JSONResponse:
         return error_response(400, ErrorCode.REFUSED, str(error))
@@ -100,7 +147,10 @@ def add_error_handlers(app: FastAPI) -> None:
     async def input_error(_: Request, error: RequestValidationError) -> JSONResponse:
         # The library's error also holds what the user sent, so only the reason is passed on.
         fields = [
-            FieldProblem(field=".".join(map(str, item["loc"][1:])), message=item["msg"])
+            FieldProblem(
+                field=".".join(map(str, item["loc"][1:])),
+                message=item["msg"].removeprefix("Value error, "),
+            )
             for item in error.errors()
         ]
         message = "The request is not in the right form."

@@ -8,6 +8,7 @@ import pytest
 from pydantic import SecretStr
 
 from app import cli
+from app.core.database import DATABASE_NAME
 from app.core.observability import Recorder, latest_runs
 from app.core.sessions import SessionSigner
 from app.core.settings import LLM_KEY_VARIABLES, load_environment
@@ -45,6 +46,7 @@ def test_setup_then_run(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     port = free_port()
     assert cli.main(["run", "--set", f"api_port={port}"]) == 0
     assert ports == [port]
+    assert (home / "data" / DATABASE_NAME).exists()
 
 
 def test_setup_again_keeps_the_token_and_other_keys(home: Path) -> None:

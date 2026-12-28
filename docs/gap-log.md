@@ -66,3 +66,59 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 56 | How long a session lasts | 24 hours. The client renews it while it is open, up to 7 days after signing in | A closed laptop does not sign the user out during the day, and a stolen session ends by itself | Decided |
 | 57 | How to end all sessions at once | Change `LUMI_API_TOKEN` and restart. The signing key is made from it | No list of sessions to store, and no second secret to manage | Decided |
 | 58 | Copying the token from `.env` for each new tab is slow, but the design keeps the sign-in for one tab only | Add an `open` command. It opens the browser with a code that works once and for a minute. Typing the token still works | Easy to use without keeping a secret in the browser for longer | Decided |
+
+## M2
+
+| # | Gap | Answer | Why | Status |
+|---|---|---|---|---|
+| 59 | How to combine two changes to one record | Compare both with the version they started from. Combine changes to different fields. For the same field, save nothing and let the user decide | No work is lost silently, and the user is asked only when it is needed | Decided |
+| 60 | What a combined text should look like | Combine line by line and mark the lines that both changed. Always show the result before saving it | Two correct lines can still make a wrong text together | Decided |
+| 61 | What a deleted project takes with it | Nothing. Its tasks stay. They lose the project only when it is removed for good | Marcus should not be surprised by what disappears | Decided |
+| 62 | What a deleted conversation takes with it | Its messages, and they come back with it | A message has no meaning without its conversation | Decided |
+| 63 | What happens to a memory when its source is deleted | The memory stays and shows that its source is gone | Forgetting a fact should be the user's choice. M7 adds the screen | Decided |
+| 64 | A project is only a name in M1 | Make it a record of its own. A structure change converts the saved names | It can then be renamed, deleted and restored in one place | Decided |
+| 65 | How long the trash is kept | 30 days, and the user can change it | The design says 30 days, set by the backend | Decided |
+| 66 | Which old data is removed | Finished tasks and conversations that were not touched for a year go to the trash. Open tasks, notes, events, projects, workflows and memory stay until the user deletes them | Clears forgotten data, but never removes what the user wrote to keep | Decided |
+| 67 | How long old versions are kept | One year after they were replaced. The current version is always kept | Three months ago must work, and the database must not grow forever | Decided |
+| 68 | How long activity is kept (see 29) | 90 days | Enough to find out what happened | Decided |
+| 69 | When the rules run | At the start and once a day, as a recorded run | Works for a computer that is on all day or only for an hour | Decided |
+| 70 | Whether removed data is really gone | Yes. It is also removed from history and search, and the space is overwritten. Backups from upgrades are kept for 30 days | "Deleted" should mean deleted | Decided |
+| 71 | How much history autosave should make | Every save is a version. Saves by the same author in the same five minutes of the clock are shown as one, and after a day only the last of them is kept | The history stays readable, and nothing recent is lost | Decided |
+| 72 | "Before he rewrote it" may be text that is only in an old version | Search the current text first, with an option to search older versions too | Otherwise the user must open each history to look | Decided |
+| 73 | When going back to an earlier structure is reasonable | Only with the `undo-upgrade` command, which explains what is lost, asks for a confirmation and makes a backup | An automatic step back could remove data without anyone noticing | Decided |
+| 74 | An older Lumi opens a newer database | Refuse to start and ask to update Lumi | It could damage data it does not know | Decided |
+| 75 | The client's M2 needs an API that the server gets in M3 (see 16) | Build only the addresses for tasks, notes, projects, history and trash | Same reason as 16 | Decided |
+| 76 | How a retried save is recognised | The client makes an id for each save. The server stores it with the version and answers a repeat with the same result | Works even if the first answer was lost on the way | Decided |
+| 77 | Workflows and memory must be stored now, but are defined in M7 and M9 | Store a name and steps for a workflow, and a text and source for a memory. Extend them later with a structure change | Meets the brief without guessing the details | Decided |
+| 78 | Where the user manages projects. The design has only a project list to choose from | Add a small window to rename and delete projects | A project that cannot be deleted does not match the scenario | Decided |
+| 79 | What "Due today" means | Today in the time zone of the browser | The user reads the screen, not the server | Decided |
+| 80 | What to do with near copies in the sample data | Load both. Loading the same file again changes nothing | Lumi cannot know which copy the user wants | Decided |
+| 81 | What happens to typed text when the backend is offline | It stays on the screen and is sent when the backend is back. A full queue for many offline changes is not built | Covers the train scenario. The full queue is an optional extra for the end | Decided |
+| 82 | Which optional extras to build now | Shortcuts with help, the command palette and the 10,000 row test. High contrast, a second language and a desktop window wait | The first three reuse parts of M2. The others touch every screen, so they cost less when the screens are finished | Decided |
+| 83 | One table for each kind of record, or one for all | One. Its content is JSON, checked by the classes of M1 | Each shape is described in one place, and later milestones can add kinds without changing the database. SQLite cannot check the fields itself, so all saving goes through one place | Decided |
+| 84 | Which records can belong to a project. The design shows it only for tasks | Only tasks. Notes have tags | Follows the design, and keeps the note screen simple | Decided |
+| 85 | An old item that the user takes out of the trash is still old, so the rule would delete it again | Taking it out counts as using it | The user has just shown that it matters | Decided |
+| 86 | How the search is kept in step with the records | The database does it itself with two triggers | No code can forget it, and both change in one transaction | Decided |
+| 87 | What a search means when several words are typed | All words must be there, in any order, and each may be unfinished. A match in the title counts five times as much. Signs such as quotes and `NOT` are ordinary text | Results appear while the user types, and nothing that is typed can cause an error | Decided |
+| 88 | Languages that are written without spaces, such as Japanese | A word is found only from the start of a piece of text without spaces | Finding it anywhere needs a second, much larger index. The project's languages use spaces | Decided |
+| 89 | One set of API addresses for each kind of record, or one for all | One, `/records`, for tasks, notes and projects | Saving, history and deleting work the same way, so the rules exist once | Decided |
+| 90 | Fields in the sample data that Lumi cannot store yet, such as the repeat rule of an event | The tags and the repeat rule of a task are added to its notes. The rest is named in the report. M3 adds repeating events | Nothing is lost without the user knowing | Decided |
+| 91 | Dates in the old task list such as `fri`, `15-Mar` and `Jul 2026` | No due date. The text is kept in the notes | A guessed date looks right and could make the user miss something | Decided |
+| 92 | The `incognito` and `learning_paused` marks of the sample chats | An incognito chat is not loaded. The learning mark is saved with the chat, and M7 follows it | Incognito means that it should not be kept | Decided |
+| 93 | What the combined suggestion does with two changes to a field that is not a text, such as a due date | It uses the user's own value, and the answer names the field | There is no middle between two dates, and nothing is saved before the user agrees | Decided |
+| 94 | Which page to measure with Lighthouse | The finished build, started with `npm start`. The development page sends about 60 times more code, so that errors are readable | Only the finished build is what a user gets | Decided |
+| 95 | Whether search engines matter for a private app | Only the basics: a description and a valid `robots.txt`. Nobody outside this computer can open the page | Costs nothing, and the checks stay green | Decided |
+| 96 | How the list notices a change made elsewhere | It looks at the latest change once a minute, and when the user comes back to the window. The design suggests every 15 seconds | Each look is a recorded request, and more would hide the useful entries | Decided |
+| 97 | What happens to typed text when the form is closed, reloaded or signed out | It is kept in the browser tab and comes back. Only Cancel discards it | Nobody should lose work by pressing Esc | Decided |
+| 98 | A page waits for the first status before it appears | Yes, for at most 0.3 seconds | A warning strip that arrives later pushes the page down while the user reads | Decided |
+| 99 | When autosave saves a note | One second after the last key, and at once when the user leaves the note. Saves of one note never overlap | A save for every letter would fill the history, and a long wait could lose text | Decided |
+| 100 | How to reach a text that a quick save replaced | The history has a tick box, "Show every save". Without it, saves of the same five minutes are one version (row 71) | A text deleted by mistake after two minutes must be findable | Decided |
+| 101 | Sorting the note list. The specification asks for it, but the design does not show it | Last changed, oldest change or title, and best match while searching | The specification is stricter than the picture | Decided |
+| 102 | How a screen reader learns the length of a list that draws only the rows in view | Each row says its place and the total (`aria-posinset`, `aria-setsize`). Tab reaches one row, and the arrow keys, Page Up, Page Down, Home and End move | Otherwise 10,000 notes would sound like 20 | Decided |
+| 103 | How the user sees what differs in the "changed elsewhere" window | The lines that differ are marked on both sides, and each text opens at the first of them | In a long note, the difference could be below the visible part | Decided |
+| 104 | When a new note exists | As soon as "New note" is pressed. An empty note can be deleted | Autosave needs a saved note to add to | Decided |
+| 105 | Where the trash is. The design shows a tab in Notes | A screen of its own, for every kind of item | Deleted tasks and projects must be findable too, and one list is easier to learn than three | Decided |
+| 106 | Whether the user can empty the trash by hand | No. Items leave after the days in the settings | The specification asks only for bringing items back, and a wrong click could not be undone | Decided |
+| 107 | Single-key shortcuts (`/`, `N`, `?`) can fire by accident with voice control | They can be turned off in the shortcut window, and never work while typing. Ctrl+K always works | Required by the accessibility rules (WCAG 2.1.4) | Decided |
+| 108 | What the quick menu (Ctrl+K) searches | Screens, actions, and the five best tasks and notes. Asking a question there comes with the chat | Reuses the search that exists | Decided |
+| 109 | A shortcut while a window waits for an answer | It does nothing | A second window on top would hide the question | Decided |

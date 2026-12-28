@@ -1,9 +1,11 @@
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import type { Tone } from '@/components/atoms/Pill/Pill';
+import { Button } from '@/components/atoms/Button/Button';
 import { Banner, type Problem } from '@/components/molecules/Banner/Banner';
 import type { NavItem } from '@/components/organisms/NavRail/NavRail';
 import { StatusMenu } from '@/components/organisms/StatusMenu/StatusMenu';
+import { Toaster } from '@/components/organisms/Toaster/Toaster';
 import { AppShell } from '@/components/templates/AppShell/AppShell';
 import { useBackendMonitor } from '@/hooks/useBackendMonitor';
 import type { ConnectionStatus } from '@/store/connectionSlice';
@@ -11,11 +13,19 @@ import { disconnect, useAppDispatch, useAppSelector } from '@/store/store';
 import { shortAddress } from '@/utils/connection';
 import { formatTime } from '@/utils/formatTime';
 import { describeSetting } from '@/utils/settings';
+import { Shortcuts, type OpenWindow } from './Shortcuts';
 
 /** Only areas that work. Each milestone adds its own. */
 const NAVIGATION: NavItem[][] = [
-  [{ path: '/', label: 'Home', icon: 'sparkles' }],
-  [{ path: '/settings', label: 'Settings', icon: 'settings' }],
+  [
+    { path: '/', label: 'Home', icon: 'sparkles' },
+    { path: '/tasks', label: 'Tasks', icon: 'list-checks' },
+    { path: '/notes', label: 'Notes', icon: 'sticky-note' },
+  ],
+  [
+    { path: '/trash', label: 'Trash', icon: 'trash-2' },
+    { path: '/settings', label: 'Settings', icon: 'settings' },
+  ],
 ];
 
 const PILLS: Record<ConnectionStatus, [Tone, string]> = {
@@ -32,7 +42,8 @@ export function AppFrame() {
   const dispatch = useAppDispatch();
   const { pathname } = useLocation();
   const { address, reachableSince } = useAppSelector((state) => state.connection);
-  const { connection, status, isChecking, checkNow } = useBackendMonitor();
+  const { connection, status, isReady, isChecking, checkNow } = useBackendMonitor();
+  const [open, setOpen] = useState<OpenWindow>(null);
   const page = NAVIGATION.flat().find(({ path }) => path === pathname);
 
   const problems: Problem[] = []; // The most serious first.
@@ -110,6 +121,17 @@ export function AppFrame() {
     <AppShell
       title={page?.label ?? 'Lumi'}
       navigation={NAVIGATION}
+      isReady={isReady}
+      search={
+        <Button
+          variant="secondary"
+          icon="search"
+          aria-keyshortcuts="Control+K"
+          onClick={() => setOpen('palette')}
+        >
+          <span>Search</span> <kbd>Ctrl K</kbd>
+        </Button>
+      }
       status={
         <StatusMenu
           tone={isKeyMissing ? 'warning' : tone}
@@ -123,9 +145,12 @@ export function AppFrame() {
       }
       banner={first && <Banner key={first.id} problem={first} />}
     >
-      <Suspense>
-        <Outlet />
-      </Suspense>
+      <Toaster>
+        <Suspense>
+          <Outlet />
+        </Suspense>
+        <Shortcuts screens={NAVIGATION.flat()} open={open} onOpen={setOpen} />
+      </Toaster>
     </AppShell>
   );
 }

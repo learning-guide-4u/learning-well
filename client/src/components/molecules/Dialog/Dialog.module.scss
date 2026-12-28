@@ -1,0 +1,73 @@
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 18px 20px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-4);
+  color: var(--text);
+  animation: appear var(--dur-base) ease-out;
+
+  &::backdrop {
+    background: rgb(12 20 22 / 45%);
+  }
+}
+
+.wide {
+  width: min(880px, calc(100vw - 32px));
+}
+
+.side:not(.beside) {
+  height: 100vh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  border-radius: 0;
+}
+
+.beside {
+  position: sticky;
+  top: 0;
+  width: 100%;
+  max-height: none;
+  margin: 0;
+  box-shadow: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+
+  h2 {
+    font-size: 16px;
+    line-height: 24px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.close {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--bg-sunken);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

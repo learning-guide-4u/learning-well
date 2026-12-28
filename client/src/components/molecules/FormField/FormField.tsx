@@ -1,18 +1,32 @@
-import { useId, type ComponentProps } from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 import { Icon } from '@/components/atoms/Icon/Icon';
 import { TextInput } from '@/components/atoms/TextInput/TextInput';
 import styles from './FormField.module.scss';
 
-interface FormFieldProps extends ComponentProps<typeof TextInput> {
+/** What connects a control with its label, help and error. */
+interface FieldControl {
+  id: string;
+  'aria-invalid': boolean;
+  'aria-describedby': string | undefined;
+}
+
+interface FormFieldProps extends Omit<ComponentProps<typeof TextInput>, 'children'> {
   label: string;
   help?: string;
   error?: string;
+  /** Another control, such as a select, instead of the text box. */
+  children?: (control: FieldControl) => ReactNode;
 }
 
 /** A labelled input. Screen readers hear the help and the error with the input. */
-export function FormField({ label, help, error, ...input }: FormFieldProps) {
+export function FormField({ label, help, error, children, ...input }: FormFieldProps) {
   const id = useId();
   const described = [error && `${id}-error`, help && `${id}-help`].filter(Boolean).join(' ');
+  const control: FieldControl = {
+    id,
+    'aria-invalid': Boolean(error),
+    'aria-describedby': described || undefined,
+  };
   return (
     <div className={styles.field}>
       <label htmlFor={id} className={styles.label}>
@@ -23,12 +37,7 @@ export function FormField({ label, help, error, ...input }: FormFieldProps) {
           </span>
         )}
       </label>
-      <TextInput
-        {...input}
-        id={id}
-        aria-invalid={Boolean(error)}
-        aria-describedby={described || undefined}
-      />
+      {children ? children(control) : <TextInput {...input} {...control} />}
       {error && (
         <p id={`${id}-error`} className={styles.error}>
           <Icon name="circle-alert" size={14} />

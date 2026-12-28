@@ -1,12 +1,21 @@
 import socket
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from app.core.data_folder import create_data_folder
+from app.core.database import upgrade_database
+from app.core.observability import recorder
+from app.core.redaction import Redactor
 from app.core.settings import SettingsStore
+from app.main import create_app
 
+TOKEN = "a-token-only-for-tests"
 LOCAL = ("127.0.0.1", "::1", "localhost")
 
 
@@ -32,4 +41,24 @@ def local_only(monkeypatch: pytest.MonkeyPatch) -> None:
 def store(tmp_path: Path) -> SettingsStore:
     """Settings in a temporary folder, never the real one."""
     create_data_folder(tmp_path / "data")
+    upgrade_database(tmp_path / "data")
     return SettingsStore(tmp_path, {"LUMI_LOG_LEVEL": "info"})
+
+
+@pytest.fixture
+def app(store: SettingsStore, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
+    monkeypatch.setattr(recorder, "_folder", None)
+    recorder.configure(store.current.data_folder, Redactor([TOKEN]))
+    return create_app(store, SecretStr(TOKEN), llm_key_present=False)
+
+
+@pytest.fixture
+def client(app: FastAPI) -> Iterator[TestClient]:
+    with TestClient(app, headers=sign_in(app)) as client:
+        yield client
+
+
+def sign_in(app: FastAPI) -> dict[str, str]:
+    """Return the header that each request needs."""
+    response = TestClient(app).post("/api/v1/session", json={"api_token": TOKEN})
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}

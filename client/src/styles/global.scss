@@ -31,13 +31,26 @@ ol {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
+}
+
+a {
+  color: var(--primary-text);
 }
 
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* The matches of a search */
+mark {
+  border-radius: 3px;
+  background: var(--warn-soft);
+  color: inherit;
+  font-weight: 700;
 }
 
 /* For screen readers only */
@@ -48,4 +61,19 @@ select {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+kbd {
+  white-space: nowrap;
+  display: inline-block;
+  min-width: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 20px;
+  text-align: center;
 }

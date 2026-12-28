@@ -1,11 +1,23 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
 import { BACKEND, server } from './server';
+
+// The first test of a file also loads its screen, which can take more than the usual second.
+configure({ asyncUtilTimeout: 3_000 });
 
 // The test browser has no light or dark mode of its own.
 window.matchMedia = (query) =>
   Object.assign(new EventTarget(), { matches: false, media: query }) as MediaQueryList;
+
+// The test browser cannot open a dialog. This is enough to show what is inside.
+HTMLDialogElement.prototype.show = function show() {
+  this.open = true;
+};
+HTMLDialogElement.prototype.showModal = HTMLDialogElement.prototype.show;
+HTMLDialogElement.prototype.close = function close() {
+  this.open = false;
+};
 
 const requested: string[] = [];
 

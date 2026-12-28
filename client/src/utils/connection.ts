@@ -1,35 +1,40 @@
-import { z } from 'zod';
+import { z } from './schema';
 
 const ADDRESS = /^(?:http:\/\/)?(127\.0\.0\.1|localhost):(\d{1,5})\/?$/i;
 const ADDRESS_WITHOUT_PORT = /^(?:http:\/\/)?(?:127\.0\.0\.1|localhost)\/?$/i;
 
 /** Checks an address and returns it as http://host:port. Only this computer is accepted. */
-const addressSchema = z.string().transform((text, context) => {
-  const typed = text.trim();
-  const [, host, port] = ADDRESS.exec(typed) ?? [];
-  if (host && port && Number(port) >= 1 && Number(port) <= 65535) {
-    return `http://${host.toLowerCase()}:${Number(port)}`;
-  }
-  let message = 'Use an address on this computer, such as 127.0.0.1:8000';
-  if (!typed) message = 'Enter the address, such as 127.0.0.1:8000';
-  else if (ADDRESS_WITHOUT_PORT.test(typed)) message = 'Add the port, such as 127.0.0.1:8000';
-  else if (host) message = 'The port must be between 1 and 65535';
-  context.addIssue({ code: 'custom', message });
-  return z.NEVER;
-});
+const addressSchema = z.pipe(
+  z.string(),
+  z.transform((text: string, context) => {
+    const typed = text.trim();
+    const [, host, port] = ADDRESS.exec(typed) ?? [];
+    if (host && port && Number(port) >= 1 && Number(port) <= 65535) {
+      return `http://${host.toLowerCase()}:${Number(port)}`;
+    }
+    let message = 'Use an address on this computer, such as 127.0.0.1:8000';
+    if (!typed) message = 'Enter the address, such as 127.0.0.1:8000';
+    else if (ADDRESS_WITHOUT_PORT.test(typed)) message = 'Add the port, such as 127.0.0.1:8000';
+    else if (host) message = 'The port must be between 1 and 65535';
+    context.issues.push({ code: 'custom', message, input: text });
+    return z.NEVER;
+  }),
+);
 
 /** Finds common mistakes when copying the token. The token is never changed silently. */
-const tokenSchema = z.string().superRefine((token, context) => {
-  let message = '';
-  if (!token.trim()) message = 'Enter your access token';
-  else if (token.startsWith('LUMI_API_TOKEN'))
-    message = 'Paste only the part after “LUMI_API_TOKEN=”';
-  else if (token.endsWith(' ')) message = 'There is a space at the end. Remove it.';
-  else if (token.startsWith(' ')) message = 'There is a space at the start. Remove it.';
-  else if (!/^[\x21-\x7e]+$/.test(token))
-    message = 'There is a space or an unusual character inside. Copy the token again.';
-  if (message) context.addIssue({ code: 'custom', message });
-});
+const tokenSchema = z.string().check(
+  z.superRefine((token, context) => {
+    let message = '';
+    if (!token.trim()) message = 'Enter your access token';
+    else if (token.startsWith('LUMI_API_TOKEN'))
+      message = 'Paste only the part after “LUMI_API_TOKEN=”';
+    else if (token.endsWith(' ')) message = 'There is a space at the end. Remove it.';
+    else if (token.startsWith(' ')) message = 'There is a space at the start. Remove it.';
+    else if (!/^[\x21-\x7e]+$/.test(token))
+      message = 'There is a space or an unusual character inside. Copy the token again.';
+    if (message) context.addIssue({ code: 'custom', message });
+  }),
+);
 
 /** What the user enters to sign in: where the backend runs, and the API token. */
 export const connectionSchema = z.object({ address: addressSchema, token: tokenSchema });

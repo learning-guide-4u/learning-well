@@ -2,41 +2,18 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 
 from app.core.data_folder import create_data_folder
-from app.core.observability import latest_runs, read_run, recorder
-from app.core.redaction import Redactor
+from app.core.observability import latest_runs, read_run
 from app.core.settings import SettingsStore, has_llm_key
-from app.main import create_app
+from tests.conftest import TOKEN, sign_in
 
-TOKEN = "a-token-only-for-tests"
 CLIENT = "http://127.0.0.1:5173"
-
-
-@pytest.fixture
-def app(store: SettingsStore, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
-    monkeypatch.setattr(recorder, "_folder", None)
-    recorder.configure(store.current.data_folder, Redactor([TOKEN]))
-    return create_app(store, SecretStr(TOKEN), llm_key_present=False)
-
-
-@pytest.fixture
-def client(app: FastAPI) -> Iterator[TestClient]:
-    with TestClient(app, headers=sign_in(app)) as client:
-        yield client
-
-
-def sign_in(app: FastAPI) -> dict[str, str]:
-    """Return the header that each request needs."""
-    response = TestClient(app).post("/api/v1/session", json={"api_token": TOKEN})
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
 def saved_file(store: SettingsStore) -> dict[str, object]:
@@ -237,7 +214,8 @@ def test_each_request_is_one_run_without_private_text(
         "action": "v1.system.read_status",
         "http_status": 200,
     }
-    assert len(latest_runs(folder, 10)) == 3  # Signing in is a request too.
+    names = [read_run(folder, run_id)[0].name for run_id in latest_runs(folder, 10)]
+    assert names.count("request") == 3  # Signing in is a request too.
     text = "".join(file.read_text() for file in (folder / "activity").rglob("*.jsonl"))
     assert "private-words" not in text and TOKEN not in text
     assert client.headers["Authorization"].removeprefix("Bearer ") not in text

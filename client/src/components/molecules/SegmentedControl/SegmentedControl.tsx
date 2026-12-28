@@ -4,6 +4,8 @@ import styles from './SegmentedControl.module.scss';
 interface SegmentedControlProps<T extends string> {
   label: string;
   options: readonly T[];
+  /** What to show for an option, if not its own name. */
+  describe?: (option: T) => string;
   value: T;
   onChange: (value: T) => void;
 }
@@ -12,6 +14,7 @@ interface SegmentedControlProps<T extends string> {
 export function SegmentedControl<T extends string>({
   label,
   options,
+  describe = (option) => option,
   value,
   onChange,
 }: SegmentedControlProps<T>) {
@@ -27,7 +30,7 @@ export function SegmentedControl<T extends string>({
             checked={option === value}
             onChange={() => onChange(option)}
           />
-          {option}
+          {describe(option)}
         </label>
       ))}
     </fieldset>

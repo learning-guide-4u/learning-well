@@ -43,8 +43,11 @@ cd server
 
 ```powershell
 cd client
-npm.cmd run dev
+npm.cmd start
 ```
+
+`npm.cmd start` builds the client and runs the finished, fast version. While you change its code, use
+`npm.cmd run dev` instead. It shows each change at once, but loads much more slowly.
 
 Then open Lumi from a third terminal. The browser opens already signed in.
 
@@ -56,6 +59,18 @@ cd server
 - App: http://127.0.0.1:5173. To sign in without the command, enter the address `127.0.0.1:8000` and
   your access token, which is `LUMI_API_TOKEN` in `.env`. Copy only the part after `=`.
 - API documentation: http://127.0.0.1:8000/docs
+
+### Sample data
+
+To try Lumi with the sample data, give the command the folder that contains `notes`, `tasks`,
+`calendar` and `conversations`:
+
+```powershell
+.venv\Scripts\python -m app load-samples D:\seed-data
+```
+
+It lists what it added and what it could not store. Running it again adds nothing twice. To keep the
+sample data apart from your own, set `LUMI_HOME` to another folder first and run `setup` there.
 
 ## Settings
 
@@ -72,6 +87,9 @@ folder.
 |---|---|---|---|
 | `request_timeout_seconds` | 30 | 1 to 300 | At once |
 | `log_level` | `info` | `debug`, `info`, `warning`, `error` | At once |
+| `trash_days` | 30 | 1 to 365 | At once |
+| `old_item_days` | 365 | 30 to 3650 | At once |
+| `activity_days` | 90 | 1 to 3650 | At once |
 | `api_port` | 8000 | 1024 to 65535 | After a restart |
 | `data_folder` | `data` in `.lumi` | Any full path | After a restart |
 | `allowed_origins` | `http://127.0.0.1:5173`, `http://localhost:5173` | Addresses on this computer | After a restart |
@@ -98,8 +116,37 @@ and its source, run `python -m app settings`.
 **To move your data:** stop Lumi, move the folder, run
 `python -m app setup --data-folder <new folder>` and start Lumi again.
 
+**Your data** is in one file, `lumi.db`, in the data folder. When a new release changes its structure,
+Lumi first makes a copy in `backups/`. If the change fails, your data stays as it was. An older Lumi
+refuses to open a database from a newer one.
+
+To use an earlier release again, stop Lumi and run `python -m app undo-upgrade`. It explains what is
+lost before it changes anything.
+
 **On a shared computer:** Lumi never shows or logs your secrets, but anyone using your system account
 can open your files. Give other people their own account.
+
+## What Lumi keeps, and for how long
+
+| What | How long |
+|---|---|
+| Notes, open tasks, events, projects, workflows and memories | Until you delete them |
+| Finished tasks and conversations that nobody touched | 1 year, then they go to the trash |
+| Anything in the trash | 30 days, then it is removed for good |
+| Earlier versions of an item | 1 year after they were replaced. The current version always stays |
+| Several quick saves within five minutes | One day, then only the last of them stays |
+| Backups made before an upgrade | 30 days |
+| Activity records | 90 days |
+
+Lumi applies these rules when it starts and once a day. You can change the times in the settings:
+`trash_days` (also used for backups), `old_item_days` (also used for earlier versions) and
+`activity_days`.
+
+- **Deleting a project** does not delete its tasks. They stay, without a project. If you restore the
+  project, its tasks belong to it again.
+- **Deleting a conversation** also deletes its messages. Restoring it brings them back.
+- **Removed for good** means that the item, its history and its text are erased from the database.
+  Only a backup made before an upgrade can still hold them, until it is removed too.
 
 ## API
 
@@ -112,6 +159,19 @@ can open your files. Give other people their own account.
 | `GET /api/v1/status` | Check the session, the LLM key and the settings file | Yes |
 | `GET /api/v1/settings` | See each setting and its source | Yes |
 | `PATCH /api/v1/settings` | Change settings: `{ "changes": { "log_level": "debug" } }` | Yes |
+| `GET /api/v1/records?kind=task` | List or search tasks, notes and projects, one page at a time | Yes |
+| `POST /api/v1/records` | Save a new task, note or project | Yes |
+| `GET`, `PATCH`, `DELETE /api/v1/records/{id}` | Read, change or delete one | Yes |
+| `POST /api/v1/records/{id}/restore` | Take it out of the trash | Yes |
+| `GET /api/v1/records/{id}/linked` | Count the tasks of a project | Yes |
+| `GET /api/v1/records/{id}/versions` | See its history. Quick saves are grouped, unless `every_save=true`. Add `/{number}` for one version | Yes |
+| `POST /api/v1/records/{id}/versions/{number}/restore` | Bring an old version back as a new one | Yes |
+| `GET /api/v1/trash` | See the trash and what expires soon | Yes |
+
+**Saving:** each save has a `save_id`, a new UUID. Repeat the same one for a retry, and nothing is saved
+twice. A change also names its `base_version`, the version it started from. If someone else changed the
+same field since then, the answer is `409 changed_elsewhere`, with both versions and a combined
+suggestion. Nothing is saved until you send your decision.
 
 **Signing in:** send `LUMI_API_TOKEN` from `.env` once to `POST /api/v1/session`. The answer has an
 `access_token`, which is a signed session token (JWT). Send it with every other request, as
@@ -136,6 +196,8 @@ API answer.
   browser tab and is cleared when the tab closes. Neither is ever put in the address bar, the logs or
   the app's shared state. A sign-in link holds only a code, which the app removes from the address bar
   at once.
+- Text that you typed but did not save stays in the same browser tab until you save it, choose Cancel or
+  close the tab.
 - The app talks only to Lumi on this computer. The page tells the browser to block everything else,
   and the tests fail if the app calls any other address.
 
@@ -177,10 +239,39 @@ npm.cmd run check
 npm.cmd run build
 ```
 
-No test needs the internet or an LLM. The first screen loads about 165 KB of compressed code. The limit
+No test needs the internet or an LLM. The first screen loads about 150 KB of compressed code. The limit
 is 350 KB. It appears in under 1 second on a normal laptop. The limit is 2.5 seconds.
 
-For a guided demonstration, follow the steps in the [M1 design note](docs/m1/design.md#demonstration).
+### Keyboard
+
+| Key | What it does |
+|---|---|
+| `Ctrl+K` | Go to any screen, start a new task or note, or search |
+| `/` | Move to the search box |
+| `N` | New task or note, on its screen |
+| `?` | Show all shortcuts. The single keys can be turned off there |
+| `Esc` | Close the top window |
+
+### Lighthouse
+
+Start the client with `npm.cmd start` and measure in a private window, because browser extensions slow
+the page down. The development version always scores low. Measured with Lighthouse 13.9.1:
+
+| Screen | Performance (phone / desktop) | Accessibility | Best practices | SEO |
+|---|---|---|---|---|
+| Connect | 99 / 100 | 100 | 100 | 100 |
+| Home | 98 to 100 / 100 | 100 | 100 | 100 |
+| Tasks | 95 to 100 / 100 | 100 | 100 | 100 |
+| Notes, with 10,000 notes | 99 to 100 / 100 | 100 | 100 | 100 |
+| Trash | 100 / 100 | 100 | 100 | 100 |
+| Settings | 97 to 100 / 100 | 100 | 100 | 100 |
+
+The phone test imitates a slow processor, so the score drops while the computer is busy, for example
+just after a build. Measure again after a moment. The targets are 85 for performance and 95 for
+accessibility and best practices.
+
+For a guided demonstration, follow the steps in the design notes of [M1](docs/m1/design.md#demonstration)
+and [M2](docs/m2/design.md#demonstration).
 
 See [docs/development.md](docs/development.md) for the folder structure and Git workflow.
 See [docs/shared-terms.md](docs/shared-terms.md) for what a task, event, note, conversation and message are.

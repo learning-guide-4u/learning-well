@@ -12,6 +12,7 @@ Never record what the user wrote. Record its size instead.
 
 import json
 import logging
+import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -176,6 +177,16 @@ def _run_file(folder: Path, run_id: UUID) -> Path:
     """The id contains the time the run started, so it also tells us the day."""
     day = datetime.fromtimestamp(run_id.time / 1000, UTC).date().isoformat()
     return folder / day / f"{run_id}.jsonl"
+
+
+def remove_old_activity(data_folder: Path, before: datetime) -> int:
+    """Delete the folders of the days before a time. Return how many."""
+    first_kept = before.astimezone(UTC).date().isoformat()
+    folders = (data_folder / FOLDER_NAME).glob("????-??-??")
+    old = [folder for folder in folders if folder.name < first_kept]
+    for folder in old:
+        shutil.rmtree(folder)
+    return len(old)
 
 
 def latest_runs(data_folder: Path, limit: int) -> list[str]:

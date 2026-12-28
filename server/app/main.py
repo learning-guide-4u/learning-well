@@ -12,22 +12,36 @@ from pydantic import SecretStr
 from app.api.dependencies import require_session
 from app.api.errors import ErrorResponse, add_error_handlers
 from app.api.requests import RUN_ID_HEADER, RequestMiddleware
+from app.api.v1 import records as record_routes
 from app.api.v1 import session, system
+from app.core.database import Database
 from app.core.sessions import SessionSigner
 from app.core.settings import SettingsStore
+from app.repositories.records import RecordStore
+from app.services.keeping import keep_tidy
 from app.services.settings import follow_settings_file
 
 
 def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool) -> FastAPI:
+    database = Database(store.current.data_folder)
+    records = RecordStore(database)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        follower = asyncio.create_task(follow_settings_file(store))
+        tasks = [
+            asyncio.create_task(follow_settings_file(store)),
+            asyncio.create_task(keep_tidy(records, store)),
+        ]
         yield
-        follower.cancel()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await database.close()
 
     # The normal FastAPI documentation page loads its files from the internet. This one does not.
     app = FastAPIOffline(title="Lumi", version="0.1.0", redoc_url=None, lifespan=lifespan)
     app.state.settings_store = store
+    app.state.records = records
     app.state.session_signer = SessionSigner(api_token)
     app.state.llm_key_present = llm_key_present
 
@@ -52,7 +66,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool
         responses={"4XX": {"model": ErrorResponse}, "5XX": {"model": ErrorResponse}},
     )
     v1.include_router(session.sign_in_router)
-    for router in (session.router, system.router):
+    for router in (session.router, system.router, record_routes.router):
         v1.include_router(router, dependencies=[Depends(require_session)])
     app.include_router(v1)
     return app

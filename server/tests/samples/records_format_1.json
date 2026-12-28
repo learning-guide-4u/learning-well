@@ -66,5 +66,34 @@
     "conversation_id": "019cb0f1-0000-7000-8000-000000000005",
     "role": "user",
     "text": "Summarise: प्रोजेक्ट अल्फ़ा 🚀 日本語テスト ✓"
+  },
+  {
+    "format": 1,
+    "kind": "project",
+    "id": "019cb0f1-0000-7000-8000-000000000007",
+    "version": 1,
+    "created_at": "2026-03-01T09:00:00Z",
+    "updated_at": "2026-03-01T09:00:00Z",
+    "title": "Alpha"
+  },
+  {
+    "format": 1,
+    "kind": "workflow",
+    "id": "019cb0f1-0000-7000-8000-000000000008",
+    "version": 1,
+    "created_at": "2026-03-01T09:00:00Z",
+    "updated_at": "2026-03-01T09:00:00Z",
+    "title": "Weekly recap",
+    "steps": [{ "type": "assistant", "text": "Summarise my week" }]
+  },
+  {
+    "format": 1,
+    "kind": "memory",
+    "id": "019cb0f1-0000-7000-8000-000000000009",
+    "version": 1,
+    "created_at": "2026-03-01T09:00:00Z",
+    "updated_at": "2026-03-01T09:00:00Z",
+    "text": "Prefers short answers",
+    "source_id": "019cb0f1-0000-7000-8000-000000000006"
   }
 ]

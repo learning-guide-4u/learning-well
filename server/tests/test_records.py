@@ -175,9 +175,11 @@ def test_every_saved_sample_still_loads() -> None:
 def test_format_1_samples_keep_every_value() -> None:
     for saved in json.loads((SAMPLES / "records_format_1.json").read_text(encoding="utf-8")):
         now = save_record(load_record(saved))
-        assert {name: now[name] for name in saved if name != "format"} == {
-            name: value for name, value in saved.items() if name != "format"
+        changed = {"format", "project"}  # The project of a task became an id.
+        assert {name: now[name] for name in saved.keys() - changed} == {
+            name: saved[name] for name in saved.keys() - changed
         }
+        assert bool(saved.get("project")) == bool(now.get("project_id"))
 
 
 def test_old_note_is_upgraded_one_step_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,0 +1,50 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-2);
+  font-size: 12.5px;
+
+  p {
+    margin-right: auto;
+  }
+
+  select {
+    width: auto;
+  }
+
+  nav {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+
+  button {
+    display: inline-grid;
+    place-items: center;
+    min-width: 32px;
+    height: 32px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: none;
+    color: inherit;
+    cursor: pointer;
+
+    &:hover:enabled {
+      background: var(--bg-sunken);
+    }
+
+    &:disabled {
+      color: var(--text-3);
+      cursor: default;
+    }
+
+    &[aria-current] {
+      border-color: var(--border-strong);
+      background: var(--primary-soft);
+      color: var(--primary-text);
+      font-weight: 700;
+    }
+  }
+}
