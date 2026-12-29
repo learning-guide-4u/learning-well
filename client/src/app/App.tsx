@@ -10,6 +10,9 @@ const TasksPage = lazy(() => import('@/pages/TasksPage/TasksPage'));
 const NotesPage = lazy(() => import('@/pages/NotesPage/NotesPage'));
 const CalendarPage = lazy(() => import('@/pages/CalendarPage/CalendarPage'));
 const FilesPage = lazy(() => import('@/pages/FilesPage/FilesPage'));
+const DocumentsPage = lazy(() => import('@/pages/DocumentsPage/DocumentsPage'));
+const AskPage = lazy(() => import('@/pages/AskPage/AskPage'));
+const QualityPage = lazy(() => import('@/pages/QualityPage/QualityPage'));
 const ChatPage = lazy(() => import('@/pages/ChatPage/ChatPage'));
 const JobsPage = lazy(() => import('@/pages/JobsPage/JobsPage'));
 const RemindersPage = lazy(() => import('@/pages/RemindersPage/RemindersPage'));
@@ -28,6 +31,9 @@ export function App() {
         <Route path="/notes" element={<NotesPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/files" element={<FilesPage />} />
+        <Route path="/documents" element={<DocumentsPage />} />
+        <Route path="/ask" element={<AskPage />} />
+        <Route path="/quality" element={<QualityPage />} />
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/reminders" element={<RemindersPage />} />
         <Route path="/jobs" element={<JobsPage />} />

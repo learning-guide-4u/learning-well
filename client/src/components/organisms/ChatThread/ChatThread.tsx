@@ -122,10 +122,25 @@ export function Reply({ reply, isLast, onContinue, footer }: ReplyProps) {
       <div className={classNames(styles.card, (isLost || end === 'incomplete') && styles.broken)}>
         {/* A reply that the user has watched stays open. */}
         {(text || isWriting) && (
-          <LongText text={text} canFold={!isLive} isWriting={isWriting} isMarkdown />
+          <LongText
+            text={text}
+            canFold={!isLive}
+            isWriting={isWriting}
+            isMarkdown
+            showSource={(number) => {
+              const source = actions.find(({ done }) => done === `Source ${number}`);
+              return (
+                source && (
+                  <Link to={openSource(source)} aria-label={`Open ${source.done}`}>
+                    [{number}]
+                  </Link>
+                )
+              );
+            }}
+          />
         )}
         {actions.length > 0 && (
-          <ul className={styles.actions} aria-label="What was changed">
+          <ul className={styles.actions} aria-label="Changes and sources">
             {actions.map((action, index) => (
               <ActionCard key={index} action={action} />
             ))}
@@ -177,6 +192,8 @@ export function Reply({ reply, isLast, onContinue, footer }: ReplyProps) {
   );
 }
 
+const openSource = ({ record_id: id }: Action) => `/ask?passage=${id}`;
+
 const PLACES: Record<string, { icon: string; link: (action: Action) => string }> = {
   event: {
     icon: 'calendar',
@@ -185,14 +202,16 @@ const PLACES: Record<string, { icon: string; link: (action: Action) => string }>
   },
   task: { icon: 'list-checks', link: ({ record_id: id }) => `/tasks?task=${id}` },
   note: { icon: 'sticky-note', link: ({ record_id: id }) => `/notes?note=${id}` },
+  passage: { icon: 'file-text', link: openSource },
 };
 const GONE = ['Deleted', 'Cancelled', 'Forgot'];
 
-/** What an assistant changed. The user can go there and look. */
+/** What an assistant changed, or where it found something. The user can go there and look. */
 function ActionCard({ action }: { action: Action }) {
   const { done, title, detail, record_id: id, record_kind: kind } = action;
   const place = PLACES[kind];
   const canOpen = id && place && !GONE.includes(done) && (kind !== 'event' || action.day);
+  const isSource = kind === 'passage';
   return (
     <li className={styles.action}>
       <span className={styles.tile}>
@@ -205,12 +224,16 @@ function ActionCard({ action }: { action: Action }) {
         <span>
           {detail}
           {detail && canOpen && ' · '}
-          {canOpen && <Link to={place.link(action)}>View {kind}</Link>}
+          {canOpen && (
+            <Link to={place.link(action)}>{isSource ? 'Open the source' : `View ${kind}`}</Link>
+          )}
         </span>
       </p>
-      <Pill tone="success" dot>
-        Done
-      </Pill>
+      {!isSource && (
+        <Pill tone="success" dot>
+          Done
+        </Pill>
+      )}
     </li>
   );
 }
@@ -220,16 +243,18 @@ interface LongTextProps {
   canFold: boolean;
   isWriting?: boolean;
   isMarkdown?: boolean;
+  showSource?: (number: number) => ReactNode;
 }
 
-function LongText({ text, canFold, isWriting = false, isMarkdown = false }: LongTextProps) {
+function LongText(props: LongTextProps) {
+  const { text, canFold, isWriting = false, isMarkdown = false, showSource } = props;
   const [isOpen, setIsOpen] = useState(false);
   const isFolded = canFold && !isOpen && text.length > FOLD_AFTER;
   const shown = isFolded ? `${cut(text, FOLD_AFTER)}…` : text;
   return (
     <>
       {isMarkdown ? (
-        <SafeMarkdown text={shown} isWriting={isWriting} />
+        <SafeMarkdown text={shown} isWriting={isWriting} showSource={showSource} />
       ) : (
         <p className={styles.text}>{shown}</p>
       )}

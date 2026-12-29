@@ -212,6 +212,58 @@ class ModelTextRow(Base):
     """Compressed JSON, because each answer in a chat sends the earlier messages again."""
 
 
+class IndexedFolderRow(Base):
+    """A folder whose documents Lumi can search. What is in them is in the index, not here."""
+
+    __tablename__ = "indexed_folders"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    path: Mapped[str] = mapped_column(unique=True)
+    added_at: Mapped[str]
+
+
+class ContradictionRow(Base):
+    """Two or more documents that say different things, and what the user has decided."""
+
+    __tablename__ = "contradictions"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(unique=True)
+    """Made from the topic and the values, so the same one is saved once."""
+    topic: Mapped[str]
+    sides: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    found_by: Mapped[str]
+    found_at: Mapped[str]
+    status: Mapped[str]
+    choice: Mapped[int | None]
+    """Which side is right, counted from 0."""
+
+
+class QuestionRow(Base):
+    """A question with the place where its answer is. Lumi measures its search with these."""
+
+    __tablename__ = "questions"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    question: Mapped[str]
+    file: Mapped[str]
+    """Empty if the documents do not hold the answer."""
+    text: Mapped[str]
+    added_at: Mapped[str]
+
+
+class QualityRunRow(Base):
+    """The score of all questions at one time."""
+
+    __tablename__ = "quality_runs"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    made_at: Mapped[str]
+    method: Mapped[str]
+    """How Lumi searched. A new way of searching gets a new name."""
+    results: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+
+
 class VersionRow(Base):
     """A full copy of one version of a record, including the current one."""
 

@@ -10,11 +10,15 @@ from app.core.settings import SettingsStore
 from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
 from app.repositories.work import WorkStore
+from app.services.answers import Answers
 from app.services.chat import ChatService
 from app.services.choices import Choices
+from app.services.contradictions import Contradictions
 from app.services.files import FileService
 from app.services.gateway import Gateway
 from app.services.jobs import JobRunner
+from app.services.knowledge import Knowledge
+from app.services.quality import Quality
 from app.services.uploads import UploadService
 
 _bearer = HTTPBearer(auto_error=False, description="The access_token from POST /api/v1/session")
@@ -116,3 +120,35 @@ def get_choices(request: Request) -> Choices:
 
 
 ModelChoices = Annotated[Choices, Depends(get_choices)]
+
+
+def get_knowledge(request: Request) -> Knowledge:
+    knowledge: Knowledge = request.app.state.knowledge
+    return knowledge
+
+
+Documents = Annotated[Knowledge, Depends(get_knowledge)]
+
+
+def get_answers(request: Request) -> Answers:
+    answers: Answers = request.app.state.answers
+    return answers
+
+
+DocumentAnswers = Annotated[Answers, Depends(get_answers)]
+
+
+def get_contradictions(request: Request) -> Contradictions:
+    contradictions: Contradictions = request.app.state.contradictions
+    return contradictions
+
+
+Disagreements = Annotated[Contradictions, Depends(get_contradictions)]
+
+
+def get_quality(request: Request) -> Quality:
+    quality: Quality = request.app.state.quality
+    return quality
+
+
+SearchQuality = Annotated[Quality, Depends(get_quality)]

@@ -31,3 +31,14 @@ export function showSize(bytes: number): string {
 
 /** A text box writes every line end as \n. The backend keeps the kind that the file has. */
 export const plainLines = (text: string): string => text.replace(/\r\n?/g, '\n');
+
+/** The folder that a file is in. */
+export const folderOf = (path: string): string => path.replace(/[\\/][^\\/]*$/, '');
+
+const CAN_BE_SHOWN = /\.(txt|md|csv)$/i;
+
+/** Leads to the file itself. A file that Lumi cannot show, such as a PDF, leads to its folder. */
+export function linkToFile(path: string): string {
+  const place = { path: folderOf(path) };
+  return `/files?${new URLSearchParams(CAN_BE_SHOWN.test(path) ? { ...place, file: path } : place)}`;
+}

@@ -23,7 +23,7 @@ interface UploadPanelProps {
   onCancelJob: (jobId: string) => void;
 }
 
-const ACCEPTED = '.txt,.md,.csv,.ics,.docx,.zip';
+const ACCEPTED = '.txt,.md,.csv,.ics,.docx,.pdf,.zip';
 
 /** Files on their way into Lumi, and the imports that follow. */
 export function UploadPanel(props: UploadPanelProps) {
@@ -68,8 +68,8 @@ export function UploadPanel(props: UploadPanelProps) {
       >
         <Icon name="upload" size={20} />
         <p>
-          Drop files here. Text, Markdown and Word documents become notes, calendar files (.ics)
-          become events. A .zip can hold many of them.
+          Drop files here. Text, Markdown, Word and PDF documents become notes, calendar files
+          (.ics) become events. A .zip can hold many of them.
         </p>
       </div>
       {sending.length + others.length > 0 && (

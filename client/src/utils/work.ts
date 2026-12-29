@@ -18,7 +18,12 @@ export const STATUS: Record<JobStatus, [Tone, string]> = {
   dropped: ['neutral', 'Dropped'],
 };
 
-const KINDS = { import: 'Import', reminder: 'Reminder', briefing: 'Briefing' } as const;
+const KINDS = {
+  import: 'Import',
+  reminder: 'Reminder',
+  briefing: 'Briefing',
+  index: 'Documents',
+} as const;
 export const kindOf = (job: Job): string => KINDS[job.kind];
 
 /** A length of time in words, such as "40 s" or "about 3 min". */

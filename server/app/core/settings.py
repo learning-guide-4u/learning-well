@@ -58,7 +58,7 @@ class Settings(BaseModel):
     old_item_days: int = Field(default=365, ge=30, le=3650)
     activity_days: int = Field(default=90, ge=1, le=3650)
     max_parallel_jobs: int = Field(default=2, ge=1, le=16)
-    paused_jobs: tuple[Literal["import", "briefing"], ...] = ()
+    paused_jobs: tuple[Literal["import", "briefing", "index"], ...] = ()
     """The kinds of jobs that do not start for now. The jobs screen changes this."""
     default_model: str = AUTOMATIC
     """Such as anthropic/claude-opus-5-6. With "auto", Lumi takes one for which there is a key."""

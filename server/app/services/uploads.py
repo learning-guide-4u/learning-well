@@ -27,6 +27,7 @@ from app.repositories.work import Job, Upload, UploadStatus, WorkStore
 from app.services.calendar_files import read_file
 from app.services.files import FileError, decode
 from app.services.jobs import CannotWorkError, LiveFeed, Report
+from app.services.readers import pdf_pages
 
 IMPORT_IDS = UUID("0d7b8a52-6a3e-4f0c-a2f1-3f4bb0a4c9d7")
 MOST_BYTES = 500_000_000
@@ -42,6 +43,7 @@ KINDS = {
     ".csv": "text",
     ".ics": "calendar",
     ".docx": "Word",
+    ".pdf": "PDF",
     ".zip": "archive",
 }
 WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
@@ -78,8 +80,6 @@ class UploadService:
     async def begin(self, upload_id: UUID, name: str, size: int, stamp: int) -> Upload:
         """Start an upload. The same unfinished file goes on where it stopped."""
         kind = PurePosixPath(name.lower()).suffix
-        if kind == ".pdf":
-            raise UploadError("Lumi cannot read PDF files yet. Save it as a Word or text file.")
         if kind not in KINDS:
             raise UploadError(f"Not a document type that Lumi can read. Use {', '.join(KINDS)}.")
         if not 0 < size <= MOST_BYTES:
@@ -193,7 +193,7 @@ class UploadService:
     async def _read(self, file: Path, own_name: str, name: str) -> Document:
         """Read a large document in another process, so that Lumi goes on answering meanwhile."""
         size = await asyncio.to_thread(document_size, file, own_name, name)
-        if size < HEAVY_BYTES:
+        if size < HEAVY_BYTES and not name.lower().endswith(".pdf"):
             return await asyncio.to_thread(read_document, file, own_name, name, self.zone)
         if self._helper is None:
             self._helper = ProcessPoolExecutor(max_workers=1)
@@ -241,6 +241,8 @@ def check_content(file: Path, name: str) -> str:
             return f"Blocked: this is not a {kind} file, although its name says so."
         if kind == "calendar" and "BEGIN:VCALENDAR" not in text[:2000].upper():
             return "Blocked: this is not a calendar file, although its name says so."
+        return ""
+    if kind == "PDF" and start.startswith(b"%PDF"):
         return ""
     if not is_archive:
         return f"Blocked: this is not a {kind} file, although its name says so."
@@ -298,7 +300,10 @@ def read_document(file: Path, own_name: str, name: str, zone: str) -> Document:
         kind = KINDS[PurePosixPath(short_name.lower()).suffix]
         if kind == "calendar":
             return _events(decode(content)[0], short_name, zone)
-        text = _word_text(content) if kind == "Word" else decode(content)[0]
+        if kind == "PDF":
+            text = "\n\n".join(pdf_pages(content)).strip()
+        else:
+            text = _word_text(content) if kind == "Word" else decode(content)[0]
     except (LumiError, BadZipFile, ElementTree.ParseError, KeyError, OSError, ValueError) as error:
         reason = str(error) if isinstance(error, LumiError) else "The document is damaged."
         return Document([], [f"{short_name}: {reason}"])

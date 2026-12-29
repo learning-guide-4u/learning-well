@@ -109,7 +109,10 @@ export default function JobsPage() {
           loading={isPausing}
           disabled={isOffline}
           onClick={() =>
-            void run(() => pauseJobs(isPaused ? [] : ['briefing', 'import']), 'Not changed.')
+            void run(
+              () => pauseJobs(isPaused ? [] : ['briefing', 'import', 'index']),
+              'Not changed.',
+            )
           }
         >
           {isPaused ? 'Start new jobs again' : 'Pause new jobs'}
@@ -117,7 +120,7 @@ export default function JobsPage() {
       </div>
       {isPaused && (
         <ListNotice icon="pause">
-          Imports and the briefing do not start for now. Reminders still ring.
+          Imports, indexing and the briefing do not start for now. Reminders still ring.
         </ListNotice>
       )}
       {(isOffline || error) && (

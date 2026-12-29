@@ -218,7 +218,7 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 193 | How late a briefing may come | Until 12:00 of the same day. After that, it is dropped | An old briefing is of no use | Decided |
 | 194 | Who sees a reminder that rang | Every window shows it on every screen until the user chooses "Got it" once. If the user allows it, the computer shows it too while Lumi is hidden | It cannot be overlooked, and nobody is asked for permission without a reason | Decided |
 | 195 | Whether Lumi can remind while it is off | No. It says what was missed when it starts | It does not install a service on the computer | Decided |
-| 196 | Which files can be imported | Text, Markdown, CSV, Word, calendar files, and archives of these. PDF is refused with a hint | Reading PDF needs a library, which is decided in M6 | Decided |
+| 196 | Which files can be imported | Text, Markdown, CSV, Word, PDF, calendar files, and archives of these. PDF came with M6 | Reading PDF needed a library, which M6 brought | Decided |
 | 197 | How large an upload may be | 500 MB. An archive may hold 10,000 documents of 10 MB each, and 2 GB in all | Larger than any normal set of notes, and a small file cannot unpack to a huge one | Decided |
 | 198 | How a file is checked | By its content, not by its name. Programs, damaged files, protected archives and Word files with macros are refused with the reason | A name can be wrong on purpose | Decided |
 | 199 | How an upload goes on after the browser was closed | The user adds the same file again, and only the missing part is sent. It is kept for 7 days | A web page may not open a file again by itself | Decided |
@@ -263,3 +263,31 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 233 | What the cost shows while a reply is written | Nothing until it is finished | The providers count at the end | Decided |
 | 234 | What `undo-upgrade` loses | The recorded costs, and the models and prices of the user. Chats and memories stay, without cards and short versions | The older release does not know them | Decided |
 | 235 | Providers that say they speak the language of OpenAI, but want a little more | Lumi knows the wishes of Google, DeepSeek and OpenRouter. It gives back their private notes, counts tokens only once, and understands their way to refuse a key | Without this, a chat works but every tool fails | Decided |
+
+## M6
+
+| # | Gap | Answer | Why | Status |
+|---|---|---|---|---|
+| 236 | Which files count as documents | Text, Markdown, CSV, Excel (.xlsx), Word (.docx) and PDF, up to 50 MB each. All others are counted, and older Office files are listed as not readable | These cover most folders, and nothing is left out silently | Decided |
+| 237 | Which folder can be indexed | An allowed folder, or a folder inside one. Lumi never indexes one by itself | Allowing Lumi to see files is not the same as asking it to read them all | Decided |
+| 238 | Where the index is kept | In `index.db`, apart from the user's data | It can be damaged or deleted without any loss | Decided |
+| 239 | How long a passage is | Up to 900 characters, cut between paragraphs, with its heading and place | Long enough to make sense, and short enough to point at | Decided |
+| 240 | What compares meanings | The small model all-MiniLM-L6-v2, on this computer. It is downloaded once by a command. Without it, Lumi searches by words only and says so | The brief wants both kinds of search, and documents must not leave the computer | Decided |
+| 241 | When Lumi looks for changed files | Before each answer, every two minutes, and when the user asks. It compares size and time first, and the content only if they differ | Answers must not come from old versions | Decided |
+| 242 | A file that is open or changes while it is read | It is read again in the next run. Until then, it is listed with the reason | Half a file would give wrong answers | Decided |
+| 243 | A file that was moved or renamed | Its passages move with it, because the content is the same | Reading it again would only cost time | Decided |
+| 244 | The same text in several files | It is shown once, with the names of the other files | Copies would push out other sources | Decided |
+| 245 | What newer means | The time of the last change of the file. It counts a little in the order, and never decides | A date inside a document can mean anything | Decided |
+| 246 | When Lumi says that it found nothing | If no passage reaches a fixed limit for meaning and words, or if the model finds no answer in them | A clear “no” is better than a guess | Decided |
+| 247 | How an answer is checked | Unknown sources are removed, quotes must be in the passage, and numbers without a source are marked. An answer without any source is not shown | The brief wants answers that can be proven | Decided |
+| 248 | Without a language model | The best passages are shown, with the reason why there is no answer | The search still helps | Decided |
+| 249 | What counts as a contradiction | Two files that give different numbers or dates for the same thing. The language model can add others, with exact quotes | False alarms would make the user ignore the real ones | Decided |
+| 250 | What happens after “Mark A as correct” | The decision is kept and told to the model. No file is changed. If a file gets another number, it is a new contradiction | Lumi does not know which file the user wants to change | Decided |
+| 251 | When a contradiction goes away | When one of the files no longer says its part, or is out of reach | It would be about something that is no longer there | Decided |
+| 252 | How people and projects are recognised | Only where a document says so, such as “Team:”, a column “Owner”, or “Ana and Ben worked on” | A capital letter does not make a name | Decided |
+| 253 | Excel columns with a wrong name | Lumi says what is really in the column, leaves out empty rows, and does not add up lines with a total | A silent mistake in a sum is the worst kind | Decided |
+| 254 | What a good search is | The user names the right file for each question. First place counts 1, second a half, and so on to the fifth | One number can be compared over time | Decided |
+| 255 | How two runs are compared | Only on the questions that both have. Each run keeps the name of its way of searching | A new, hard question would look like a worse search | Decided |
+| 256 | How often the questions are asked | When the user presses the button, and once a week by itself. It costs nothing | Otherwise there is nothing to compare with | Decided |
+| 257 | What the assistants may do with documents | Only read. General and Personal can search too, and Calendar and Tasks cannot | A document could contain orders for the assistant | Decided |
+| 258 | What `undo-upgrade` loses in this step | The list of indexed folders, the questions, scores and decisions. Messages of the new assistants stay | The older release does not know them | Decided |

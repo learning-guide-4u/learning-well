@@ -155,17 +155,25 @@ def test_tasks_are_added_finished_and_deleted(client: TestClient, fakes: FakeMod
 
 def test_each_assistant_has_only_its_tools(client: TestClient, fakes: FakeModels) -> None:
     tools = {}
-    for name in ("general", "personal", "calendar", "tasks"):
+    names = ("general", "personal", "calendar", "tasks", "documents", "research", "tables")
+    for name in names:
         say(client, "Hello", name)
         tools[name] = set(fakes.asked[-1][2])
     reading = {"read_calendar", "list_tasks", "search", "remember", "forget"}
     calendar = {"add_event", "change_event", "cancel_event"}
     tasks = {"add_task", "change_task", "delete_task"}
+    search = {"search_documents", "read_around"}
+    tables = {"list_tables", "calculate"}
+    learning = {"remember", "forget"}
+    who = {"who_worked_together"}
     assert tools == {
-        "general": reading,
-        "personal": reading | calendar | tasks | {"add_note"},
+        "general": reading | search,
+        "personal": reading | calendar | tasks | {"add_note"} | search,
         "calendar": reading | calendar,
         "tasks": reading | tasks,
+        "documents": search | who | tables | learning,
+        "research": search | who | tables | reading,
+        "tables": tables | {"search_documents"} | learning,
     }
     assert len({wording(name) for name in ("general", "personal", "calendar", "tasks")}) == 4
 

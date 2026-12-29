@@ -7,7 +7,7 @@ export type JobStatus =
 
 export interface Job {
   id: string;
-  kind: 'reminder' | 'briefing' | 'import';
+  kind: 'reminder' | 'briefing' | 'import' | 'index';
   title: string;
   priority: Priority;
   /** Retrying means that it failed and gets another try. Failed means that it gave up. */
@@ -32,7 +32,7 @@ export interface Job {
   finished_at: string | null;
 }
 
-export type PausableKind = 'import' | 'briefing';
+export type PausableKind = 'import' | 'briefing' | 'index';
 
 export interface JobPage {
   jobs: Job[];
@@ -89,9 +89,10 @@ export interface Chat {
   used_at: string;
 }
 
-export type Assistant = 'general' | 'personal' | 'calendar' | 'tasks';
+export type Assistant =
+  'general' | 'personal' | 'calendar' | 'tasks' | 'documents' | 'research' | 'tables';
 
-/** Something that an assistant did, such as moving an event. */
+/** Something that an assistant did, such as moving an event, or a source that it used. */
 export interface Action {
   done: string;
   title: string;

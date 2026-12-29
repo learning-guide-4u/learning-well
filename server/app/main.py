@@ -1,9 +1,10 @@
 """Builds the web application."""
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from functools import partial
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,25 +15,35 @@ from app.api.dependencies import require_session
 from app.api.errors import ErrorResponse, add_error_handlers
 from app.api.protection import VERSIONS, ApiVersion, Guard
 from app.api.requests import RUN_ID_HEADER, RequestMiddleware
-from app.api.v1 import calendar, chat, files, hooks, models, session, system, work
+from app.api.v1 import calendar, chat, documents, files, hooks, models, session, system, work
 from app.api.v1 import records as record_routes
 from app.core.database import Database
 from app.core.providers import KeyRing
 from app.core.sessions import SessionSigner
 from app.core.settings import SettingsStore
+from app.repositories.documents import DocumentStore
 from app.repositories.folders import FolderStore
 from app.repositories.hooks import HookStore
+from app.repositories.index import Index
 from app.repositories.records import RecordStore
 from app.repositories.usage import UsageStore
 from app.repositories.work import Job, WorkStore
+from app.services.answers import Answers
 from app.services.assistants import Assistants
 from app.services.chat import ChatService
 from app.services.choices import Choices
+from app.services.connections import Connections
+from app.services.contradictions import Contradictions
+from app.services.document_tools import DocumentTools
 from app.services.files import FileService
 from app.services.gateway import Gateway
 from app.services.hooks import HookRunner
 from app.services.jobs import JobRunner, LiveFeed, Report, Worker
 from app.services.keeping import keep_tidy
+from app.services.knowledge import Knowledge
+from app.services.meaning import Meaning
+from app.services.quality import Quality
+from app.services.retrieval import Retrieval
 from app.services.schedules import write_briefing
 from app.services.settings import follow_settings_file
 from app.services.uploads import UploadService
@@ -46,7 +57,15 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     uploads = UploadService(store.current.data_folder, work_store, records, feed)
     usage = UsageStore(database)
     gateway = Gateway(store, keys, usage)
-    replies = ChatService(records, store, Assistants(records, gateway))
+    file_service = FileService(FolderStore(database), hook_store, store)
+    document_store, index = DocumentStore(database), Index(store.current.data_folder)
+    meaning = Meaning(store.file.parent)
+    knowledge = Knowledge(document_store, index, meaning, file_service, work_store)
+    retrieval, connections = Retrieval(knowledge), Connections(index)
+    contradictions = Contradictions(document_store, index, retrieval)
+    quality = Quality(document_store, retrieval)
+    reading = partial(DocumentTools, retrieval, connections, contradictions)
+    replies = ChatService(records, store, Assistants(records, gateway, reading))
 
     async def ring(job: Job, _: Report) -> str:
         return ""  # The finished job is the reminder. Each window shows it until it was seen.
@@ -58,8 +77,15 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         "reminder": Worker(ring, is_quick=True),
         "briefing": Worker(brief, is_quick=True),
         "import": Worker(uploads.import_documents),
+        "index": Worker(knowledge.work),
     }
     jobs = JobRunner(work_store, store, feed, workers, uploads.tidy)
+
+    async def after_indexing(paths: Sequence[str]) -> None:
+        await contradictions.look_in(paths)
+        await quality.run_if_old()
+
+    knowledge.start_jobs, knowledge.after_run = jobs.look_now, after_indexing
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -68,6 +94,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
             asyncio.create_task(keep_tidy(records, store, usage)),
             asyncio.create_task(HookRunner(hook_store, store).run()),
             asyncio.create_task(jobs.run()),
+            asyncio.create_task(knowledge.watch()),
         ]
         yield
         for task in tasks:
@@ -75,13 +102,18 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         await asyncio.gather(*tasks, *replies.end_all(), return_exceptions=True)
         await gateway.saved()
         uploads.close()
+        knowledge.close()
         await database.close()
 
     # The normal FastAPI documentation page loads its files from the internet. This one does not.
     app = FastAPIOffline(title="Lumi", version="0.1.0", redoc_url=None, lifespan=lifespan)
     app.state.settings_store = store
     app.state.records = records
-    app.state.files = FileService(FolderStore(database), hook_store, store)
+    app.state.files = file_service
+    app.state.knowledge = knowledge
+    app.state.answers = Answers(retrieval, connections, contradictions, gateway)
+    app.state.contradictions = contradictions
+    app.state.quality = quality
     app.state.hooks = hook_store
     app.state.work = work_store
     app.state.uploads = uploads
@@ -124,7 +156,9 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         responses={"4XX": {"model": ErrorResponse}, "5XX": {"model": ErrorResponse}},
     )
     v1.include_router(session.sign_in_router)
-    routers = (session, system, record_routes, calendar, files, hooks, chat, models, work)
+    routers = (
+        session, system, record_routes, calendar, files, hooks, chat, models, work, documents
+    )  # fmt: skip
     for router in (module.router for module in routers):
         v1.include_router(router, dependencies=[Depends(require_session)])
     app.include_router(v1)

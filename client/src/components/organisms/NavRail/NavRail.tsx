@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { NavLink, useLocation } from 'react-router';
 import logo from '@/assets/brand/logo-mark.svg';
 import { Icon } from '@/components/atoms/Icon/Icon';
 import { classNames } from '@/utils/classNames';
@@ -14,8 +15,15 @@ export interface NavItem {
 
 /** Groups are divided by lines. */
 export function NavRail({ groups }: { groups: NavItem[][] }) {
+  const rail = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    // A phone cannot show all of them at once.
+    const current = rail.current?.querySelector('[aria-current]');
+    current?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  }, [pathname]);
   return (
-    <nav className={styles.rail} aria-label="Main">
+    <nav ref={rail} className={styles.rail} aria-label="Main">
       <div className={styles.brand}>
         <img src={logo} alt="" width={28} height={28} />
         <span className={styles.label}>Lumi</span>

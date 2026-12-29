@@ -41,8 +41,10 @@ from app.core.records import (
 from app.repositories.records import Query, RecordStore, Sort
 from app.services.calendar import Item, Outcome, Scope, change_event, create_event, read_calendar
 from app.services.chat import LocalHelper, Turn, Update
+from app.services.document_tools import DocumentTools
 from app.services.gateway import Call, Gateway, GatewayError, News
 
+WITHOUT_DOCUMENTS = ("calendar", "tasks")
 MOST_STEPS = 12
 """How often a model may be asked for one reply. It stops one that goes round in circles."""
 MOST_MESSAGES = 1000
@@ -73,8 +75,9 @@ You are Lumi, an assistant that runs on the user's own computer.
 INSTRUCTIONS: dict[Assistant, str] = {
     "general": """\
 You are the general assistant, for questions, ideas and texts of any kind. You can read the user's
-calendar, tasks and notes, but you cannot change them. If the user wants a change, say that the
-Personal, Calendar or Tasks assistant can do it, and that they can switch above the message box.
+calendar, tasks, notes and documents, but you cannot change them. If the user wants a change, say
+that the Personal, Calendar or Tasks assistant can do it, and that they can switch above the
+message box.
 """,
     "personal": """\
 You are the personal assistant. You know the user's habits and wishes and help with everything in
@@ -94,7 +97,38 @@ You are the task assistant. You find, add, change and finish tasks, and help to 
 - Look for a similar open task before you add one, so that nothing is there twice.
 - Give a task a date only if the user names one.
 """,
+    "documents": """\
+You are the documents assistant. You answer from the user's own files, and you only read them.
+- Search before every answer, also if you think that you know it. If the first words find nothing,
+  try others once or twice.
+- For "who worked with whom", use `who_worked_together` too.
+- For a sum, a count or an average, use the tools for tables. Never work it out yourself.
+""",
+    "research": """\
+You are the research assistant. You answer larger questions from several of the user's documents.
+- Divide the question into parts, and search for each part on its own. Then look for what is still
+  open, and read around a source if it seems to be cut off.
+- Compare what the documents say. Name the file and its date where it matters.
+- For people and projects, use `who_worked_together`, and list only what a passage says.
+- End with "What I did not find", if a part of the question stays open.
+""",
+    "tables": """\
+You are the assistant for tables in Excel and CSV files.
+- Begin with `list_tables`. If several tables could be meant, say which one you take, or ask.
+- Get every number from `calculate`. Never add up or estimate anything yourself.
+- Pass on what stands under "careful", such as rows that were left out or a column whose name does
+  not fit what is in it.
+""",
 }
+
+SOURCES = """\
+What you say about documents must come from the tools for documents in this chat.
+- Put the number of the source behind each fact, like [1] or [1][3]. The user can open it.
+- If the documents hold only a part of the answer, say which part is missing. If they hold nothing,
+  say that you could not find it in the documents. Never fill a gap with what you know otherwise.
+- If documents disagree, give all versions with their dates, and do not choose one. You may say
+  which file is newer.
+"""
 
 SHORTEN = """\
 Sum up the conversation below for the assistant that will go on with it. Keep what the user wants,
@@ -105,7 +139,7 @@ still open. Leave out small talk. Write at most 250 words, as short points. Writ
 
 def wording(assistant: Assistant) -> str:
     """A short code for the instructions, so that the costs and calls of two versions compare."""
-    text = COMMON + INSTRUCTIONS[assistant]
+    text = COMMON + INSTRUCTIONS[assistant] + SOURCES
     return sha256(text.encode()).hexdigest()[:8]
 
 
@@ -116,8 +150,10 @@ class CutOffError(LumiError):
 class Assistants:
     """Writes the replies of a chat with a language model, or with the helper if there is none."""
 
-    def __init__(self, records: RecordStore, gateway: Gateway) -> None:
-        self._records, self._gateway = records, gateway
+    def __init__(
+        self, records: RecordStore, gateway: Gateway, reading: Callable[[], DocumentTools]
+    ) -> None:
+        self._records, self._gateway, self._reading = records, gateway, reading
         self._helper = LocalHelper(records)
 
     async def write(self, turn: Turn) -> AsyncIterator[Update]:
@@ -137,7 +173,7 @@ class Assistants:
         assert isinstance(chat, Conversation)
         memories = await self._memories(assistant)
         chat, messages = await self._recent(chat, turn, call)
-        box = Toolbox(self._records, turn, memories, chat)
+        box = Toolbox(self._records, turn, memories, chat, self._reading())
         agent: Any = create_agent(
             self._gateway.model(call),
             box.tools(),
@@ -178,6 +214,10 @@ class Assistants:
         finally:
             await box.finish()
             await self._gateway.saved()  # So a finished reply always shows its whole cost.
+        shown = {action.record_id for action in turn.actions}
+        for card in box.documents.cards(written):
+            if card.record_id not in shown:
+                turn.act(card)
         if last and last.additional_kwargs.get("was_cut"):
             raise CutOffError("The answer reached the greatest length that the model allows.")
 
@@ -268,6 +308,8 @@ def _system_prompt(turn: Turn, memories: Sequence[Memory], summary: str) -> str:
     """What stays the same comes first, so that providers can reuse their work on it."""
     now = datetime.now(UTC).astimezone(ZoneInfo(turn.zone))
     parts = [COMMON, INSTRUCTIONS[turn.assistant]]
+    if turn.assistant not in WITHOUT_DOCUMENTS:
+        parts.append(SOURCES)
     listed = "\n".join(f"- [m{n}] {memory.text}" for n, memory in enumerate(memories, 1))
     parts.append(f"What you should remember:\n{listed or '- Nothing yet.'}")
     if summary:
@@ -298,9 +340,16 @@ class Toolbox:
     """
 
     def __init__(
-        self, records: RecordStore, turn: Turn, memories: Sequence[Memory], chat: Conversation
+        self,
+        records: RecordStore,
+        turn: Turn,
+        memories: Sequence[Memory],
+        chat: Conversation,
+        documents: DocumentTools,
     ) -> None:
         self._records, self._turn, self._chat = records, turn, chat
+        self.documents = documents
+        documents.zone = turn.zone
         self._zone = ZoneInfo(turn.zone)
         self._running: set[asyncio.Future[Any]] = set()
         self._seen: dict[str, _Seen] = {f"m{n}": _Seen(m) for n, m in enumerate(memories, 1)}
@@ -309,11 +358,17 @@ class Toolbox:
         reading: list[_Work] = [self.read_calendar, self.list_tasks, self.search]
         calendar: list[_Work] = [self.add_event, self.change_event, self.cancel_event]
         tasks: list[_Work] = [self.add_task, self.change_task, self.delete_task]
+        box = self.documents
+        search: list[_Work] = [box.search_documents, box.read_around]
+        tables: list[_Work] = [box.list_tables, box.calculate]
         chosen: dict[Assistant, list[_Work]] = {
-            "general": reading,
-            "personal": [*reading, *calendar, *tasks, self.add_note],
+            "general": [*reading, *search],
+            "personal": [*reading, *calendar, *tasks, self.add_note, *search],
             "calendar": [*reading, *calendar],
             "tasks": [*reading, *tasks],
+            "documents": [*search, box.who_worked_together, *tables],
+            "research": [*search, box.who_worked_together, *tables, *reading],
+            "tables": [*tables, box.search_documents],
         }
         works = [*chosen[self._turn.assistant]]
         if not self._chat.learning_paused:

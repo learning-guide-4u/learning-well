@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from 'react';
+import { createContext, Fragment, memo, useContext, useMemo, type ReactNode } from 'react';
 import { classNames } from '@/utils/classNames';
 import { readBlocks, readInline, type Block, type Inline } from '@/utils/markdown';
 import styles from './SafeMarkdown.module.scss';
@@ -6,35 +6,46 @@ import styles from './SafeMarkdown.module.scss';
 const DEEPEST = 6;
 const HEADINGS = ['h2', 'h3', 'h4', 'h5', 'h6'] as const;
 
+/** Shows the number of a source, such as [1]. Null if there is no such source. */
+type ShowSource = (number: number) => ReactNode;
+
+const Sources = createContext<ShowSource | null>(null);
+
 interface SafeMarkdownProps {
   text: string;
   /** Shows a cursor at the end. */
   isWriting?: boolean;
   /** How many lists and quotes it is inside of. */
   depth?: number;
+  /** Without it, numbers in brackets stay ordinary text. */
+  showSource?: ShowSource;
 }
 
 /**
  * Shows text from a language model with its headings, lists, tables and code. React writes every word
  * as text, so HTML and scripts are only shown and never run.
  */
-export function SafeMarkdown({ text, isWriting = false, depth = 0 }: SafeMarkdownProps) {
+export function SafeMarkdown(props: SafeMarkdownProps) {
+  const { text, isWriting = false, depth = 0, showSource } = props;
+  const outer = useContext(Sources);
   const blocks = useMemo(() => readBlocks(text), [text]);
   // The largest heading of the text comes right below the title of the page.
   const levels = [
     ...new Set(blocks.flatMap((block) => (block.type === 'heading' ? [block.level] : []))),
   ].sort();
   return (
-    <div className={classNames(styles.text, isWriting && styles.writing)}>
-      {blocks.map((block, index) => (
-        <OneBlock
-          key={index}
-          source={JSON.stringify(block)}
-          rank={block.type === 'heading' ? levels.indexOf(block.level) : 0}
-          depth={depth}
-        />
-      ))}
-    </div>
+    <Sources value={showSource ?? outer}>
+      <div className={classNames(styles.text, isWriting && styles.writing)}>
+        {blocks.map((block, index) => (
+          <OneBlock
+            key={index}
+            source={JSON.stringify(block)}
+            rank={block.type === 'heading' ? levels.indexOf(block.level) : 0}
+            depth={depth}
+          />
+        ))}
+      </div>
+    </Sources>
   );
 }
 
@@ -101,7 +112,7 @@ const OneBlock = memo(function OneBlock(props: { source: string; rank: number; d
 
 function show(items: Inline[]): ReactNode {
   return items.map((item, index) => {
-    if (item.type === 'text') return item.text;
+    if (item.type === 'text') return <PlainText key={index} text={item.text} />;
     if (item.type === 'code') return <code key={index}>{item.text}</code>;
     if (item.type !== 'link') {
       const Mark = item.type;
@@ -128,6 +139,16 @@ function show(items: Inline[]): ReactNode {
         {!isHostShown && <small> ({item.host})</small>}
       </span>
     );
+  });
+}
+
+/** Text in which the number of each source can be opened. */
+function PlainText({ text }: { text: string }) {
+  const showSource = useContext(Sources);
+  if (!showSource) return text;
+  return text.split(/(\[\d{1,4}\])/).map((part, index) => {
+    const shown = index % 2 === 1 ? showSource(Number(part.slice(1, -1))) : null;
+    return <Fragment key={index}>{shown ?? part}</Fragment>;
   });
 }
 

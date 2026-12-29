@@ -24,7 +24,15 @@ const ASSISTANTS: Record<string, string> = {
   personal: 'Personal assistant',
   calendar: 'Calendar assistant',
   tasks: 'Task assistant',
+  documents: 'Documents assistant',
+  research: 'Research assistant',
+  tables: 'Tables assistant',
   '': 'Checks and comparisons',
+};
+/** What a call was for that belongs to no chat. */
+const PURPOSES: Record<string, string> = {
+  compare: 'Comparison',
+  documents: 'Question to your documents',
 };
 const messages = (number: number) => `${showCount(number)} message${number === 1 ? '' : 's'}`;
 
@@ -246,8 +254,7 @@ function SpentTable({ items, onOpen }: SpentTableProps) {
             const hasFailed = last && last.result !== 'ok' && last.result !== 'stopped';
             const isOpen = openId === id;
             const tries = `${calls.length} ${calls.length === 1 ? 'try' : 'tries'}`;
-            const name =
-              title || (last?.purpose === 'compare' ? 'Comparison' : chatId ? 'Chat' : 'Check');
+            const name = title || (chatId ? 'Chat' : (PURPOSES[last?.purpose ?? ''] ?? 'Check'));
             return (
               <Fragment key={id}>
                 <tr>

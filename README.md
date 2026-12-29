@@ -97,6 +97,9 @@ Choose who answers above the message box:
 | General | Questions, ideas and texts. It can read your data, but not change it |
 | Calendar | Finds, adds, moves and cancels events |
 | Tasks | Finds, adds, changes and finishes tasks |
+| Documents | Answers from your indexed files, with the sources |
+| Research | Larger questions that need several files |
+| Tables | Adds up, counts and compares your Excel and CSV files |
 
 - For each change, a card shows what was done, with a link to it. Open it to change it again. What was deleted
   is in the trash.
@@ -140,14 +143,41 @@ and pay there for what you use.
 - **Usage & cost** shows what each answer cost, and exactly what was sent. The invoice of the provider is what
   counts, because prices can change.
 
+### Documents
+
+Lumi can read the documents in your folders and answer questions about them. Each answer shows its sources.
+
+1. Download the small model that finds texts by their meaning, about 90 MB. This is needed only once. Without it,
+   Lumi finds texts only by their words.
+
+   ```powershell
+   cd server
+   .venv\Scripts\python -m app get-model
+   ```
+
+2. Allow the folder on the **Files** screen.
+3. On the **Documents** screen, choose **Add folder to index**. Lumi reads text, Markdown, CSV, Excel, Word and PDF
+   files. You can go on working meanwhile.
+4. Ask on the **Ask your documents** screen, or in the chat with the assistant **Documents**, **Research** or
+   **Tables**.
+
+- **What leaves the computer:** nothing while indexing and searching. To write an answer, your language model gets
+  your question and up to ten short passages.
+- **Changes:** Lumi notices changed, moved and deleted files by itself. If it was interrupted, it goes on where it
+  stopped.
+- **Not found:** if your documents do not hold the answer, Lumi says so and does not guess.
+- **Contradictions & quality** shows documents that disagree, and lets you measure the search with your own
+  questions. It costs nothing.
+- **Repair index** finds damage and reads only the damaged files again. Your files are never changed.
+
 ### Reminders, imports and jobs
 
 - **Reminders** ring once or again and again. For each one, you choose what happens if Lumi was off at that
   time: it rings late, several missed ones become one, or it is dropped.
 - **The daily briefing** comes at your local time, wherever you are. It lists your calendar, what is due
   and what is late.
-- **Imports:** on the **Reminders** screen, add or drop files. Text, Markdown, CSV and Word files become
-  notes, and `.ics` files become events. A `.zip` can hold up to 10,000 of them. One upload can have up to
+- **Imports:** on the **Reminders** screen, add or drop files. Text, Markdown, CSV, Word and PDF files
+  become notes, and `.ics` files become events. A `.zip` can hold up to 10,000 of them. One upload can have up to
   500 MB. If it was interrupted, add the same file again, and only the rest is sent.
 - **Jobs** shows what runs in the background, and why something waits or failed. A job that fails is tried
   five times and then rests on the "Dead list" until you decide.
@@ -236,7 +266,8 @@ that it is missing.
 **To move your data:** stop Lumi, move the folder, run
 `python -m app setup --data-folder <new folder>` and start Lumi again.
 
-**Your data** is in one file, `lumi.db`, in the data folder. When a new release changes its structure,
+**Your data** is in one file, `lumi.db`, in the data folder. `index.db` next to it holds only what Lumi has read
+from your documents, and can be built again. When a new release changes its structure,
 Lumi first makes a copy in `backups/`. If the change fails, your data stays as it was. An older Lumi
 refuses to open a database from a newer one.
 

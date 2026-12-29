@@ -1,0 +1,32 @@
+.passage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+
+  > p {
+    color: var(--text-2);
+    font-size: 12.5px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.text {
+  display: grid;
+  gap: var(--space-3);
+  max-height: 55dvh;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border-radius: var(--radius-lg);
+  background: var(--bg-sunken);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  > p {
+    color: var(--text-2);
+  }
+
+  section {
+    padding-left: 12px;
+    border-left: 3px solid var(--p600);
+  }
+}

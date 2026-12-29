@@ -10,7 +10,7 @@ from app.core.records import Assistant, Message, Priority, Reminder, Text, Zone
 from app.repositories.work import MOST_TRIES, JobKind, JobStatus, UploadStatus
 from app.schemas.models import Usd
 
-type PausableKind = Literal["import", "briefing"]
+type PausableKind = Literal["import", "briefing", "index"]
 
 
 class _Item(BaseModel):

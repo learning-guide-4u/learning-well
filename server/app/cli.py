@@ -1,4 +1,4 @@
-"""Commands: setup, run, open, settings, activity, load-samples, hooks and undo-upgrade."""
+"""Commands: setup, get-model, run, open, settings, activity, load-samples, hooks, undo-upgrade."""
 
 import argparse
 import asyncio
@@ -43,6 +43,7 @@ from app.main import create_app
 from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
 from app.services.hooks import add_hook, script_folders
+from app.services.meaning import Meaning
 from app.services.sample_data import Report, load_sample_data
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,17 @@ def setup(home: Path, data_folder: str | None) -> None:
     print(f"  Data folder:   {store.saved.data_folder}")
     print(f"  API token:     {TOKEN_VARIABLE} in {env_file}")
     print(f"  LLM key:       put it behind {ANY_KEY}= in the same file")
+    if not Meaning(home).is_ready:
+        print("To search documents by meaning too, run once: python -m app get-model")
+
+
+def get_model(home: Path) -> None:
+    """Download the small model that compares meanings. It then works offline."""
+    meaning = Meaning(home)
+    if not meaning.is_ready:
+        print("Downloading the model for the search by meaning, about 90 MB.")
+        meaning.download()
+    print(f"The model is in {meaning.folder}. From now on it works without the internet.")
 
 
 def run(home: Path, overrides: dict[str, str]) -> None:
@@ -305,6 +317,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     setup_parser = commands.add_parser("setup", help="prepare Lumi on this computer")
     setup_parser.add_argument("--data-folder", help="where to keep your data")
+    commands.add_parser("get-model", help="download the model for the search by meaning, once")
     run_parser = commands.add_parser("run", help="start the server")
     run_parser.add_argument(
         "--set",
@@ -347,6 +360,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
     try:
         if options.command == "setup":
             setup(home, options.data_folder)
+        elif options.command == "get-model":
+            get_model(home)
         elif options.command == "run":
             run(home, dict(options.overrides))
         elif options.command == "open":

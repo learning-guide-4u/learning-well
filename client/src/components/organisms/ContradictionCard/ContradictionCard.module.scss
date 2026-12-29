@@ -1,0 +1,72 @@
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-surface);
+
+  header,
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 14px;
+    line-height: 22px;
+    overflow-wrap: anywhere;
+  }
+
+  header > span,
+  > p {
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+
+  ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    gap: var(--space-3);
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    align-content: start;
+    justify-items: start;
+    gap: var(--space-2);
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-base);
+    overflow-wrap: anywhere;
+  }
+
+  // Its words begin where the other words begin.
+  li button {
+    margin-left: calc(-1 * var(--space-4));
+  }
+
+  li span {
+    display: block;
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+
+  blockquote {
+    margin: 0;
+    padding-left: 10px;
+    border-left: 3px solid var(--border-strong);
+    white-space: pre-line;
+  }
+
+  .chosen {
+    border-color: var(--p600);
+  }
+}

@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.api.protection import Guard
 from app.core.data_folder import create_data_folder
 from app.core.observability import latest_runs, read_run
 from app.core.providers import KeyRing
@@ -44,7 +45,11 @@ def test_request_without_a_session_is_refused(app: FastAPI, path: str, header: s
     assert TOKEN not in response.text
 
 
-def test_every_api_route_except_signing_in_needs_a_session(app: FastAPI) -> None:
+def test_every_api_route_except_signing_in_needs_a_session(
+    app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # There are more routes than a stranger may try at once.
+    monkeypatch.setattr(Guard, "_refuse_pace", lambda *_: None)
     client = LocalClient(app)
     paths = client.get("/openapi.json").json()["paths"]
     every = {(path, method) for path in paths for method in paths[path]}

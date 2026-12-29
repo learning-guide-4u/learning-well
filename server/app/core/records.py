@@ -287,7 +287,9 @@ class Action(_Shape):
     """The day on which the calendar shows it now."""
 
 
-type Assistant = Literal["general", "personal", "calendar", "tasks"]
+type Assistant = Literal[
+    "general", "personal", "calendar", "tasks", "documents", "research", "tables"
+]
 
 
 class Conversation(Record):

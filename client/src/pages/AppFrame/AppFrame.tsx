@@ -33,6 +33,11 @@ const NAVIGATION: NavItem[][] = [
     { path: '/files', label: 'Files', icon: 'folder' },
   ],
   [
+    { path: '/documents', label: 'Documents', icon: 'book-open' },
+    { path: '/ask', label: 'Ask your documents', icon: 'search' },
+    { path: '/quality', label: 'Contradictions & quality', icon: 'chart-line' },
+  ],
+  [
     { path: '/reminders', label: 'Reminders', icon: 'bell-ring' },
     { path: '/jobs', label: 'Jobs', icon: 'timer' },
   ],

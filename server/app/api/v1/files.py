@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.api.dependencies import Files
+from app.api.dependencies import Documents, Files
 from app.repositories.folders import AllowedFolder
 from app.schemas.files import (
     AllowRequest,
@@ -35,9 +35,10 @@ async def allow_folder(body: AllowRequest, files: Files) -> FolderItem:
 
 
 @router.delete("/folders/{folder_id}", status_code=204)
-async def remove_folder(folder_id: UUID, files: Files) -> None:
-    """Take a folder off the list. The files in it stay as they are."""
+async def remove_folder(folder_id: UUID, files: Files, documents: Documents) -> None:
+    """Take a folder off the list. The files in it stay, but Lumi forgets what is in them."""
     await files.remove(folder_id)
+    await documents.follow_gate()
 
 
 @router.get("/files")

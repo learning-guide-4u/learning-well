@@ -179,6 +179,9 @@ def _job(job: Job, jobs: Jobs, settings: Store) -> JobItem:
     if job.status == "waiting":
         if job.kind in settings.current.paused_jobs:
             item.waits_for = "pause"
-        elif job.kind == "import" and jobs.places_in_use >= settings.current.max_parallel_jobs:
+        elif (
+            job.kind in ("import", "index")
+            and jobs.places_in_use >= settings.current.max_parallel_jobs
+        ):
             item.waits_for = "place"
     return item

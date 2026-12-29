@@ -68,6 +68,19 @@ These words have one meaning in the code, on the screens and in the API.
 - **A try** is one question to one model. It has a result and a cost, also if it failed. **A fallback** is a
   model that is asked when the one before it has failed.
 
+## Documents
+
+- **An indexed folder** is an allowed folder, or a part of one, that the user has asked Lumi to read.
+- **The index** is what Lumi has read from it. It is never the original, and can be built again.
+- **A passage** is a short piece of a document that knows its place, such as "page 3" or "rows 3–8".
+- **A source** is a passage that an answer uses. Its number is only valid within that answer.
+- **Searching by meaning** compares lists of 384 numbers that a small model makes from each text. Similar texts get
+  similar numbers.
+- **A contradiction** has two to four sides. Each side is a quote from another document. It is `open`, `settled` (the
+  user chose a side) or `ignored`.
+- **The question set** holds questions of the user with the file that has the answer. **A run** asks them all once
+  and gives a score from 0 to 1.
+
 ## Allowed folders
 
 Lumi can only use folders that the user has allowed. There is one gate for this, in

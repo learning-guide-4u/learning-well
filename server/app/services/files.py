@@ -96,6 +96,11 @@ class FileService:
         """Stop using a folder. The files in it stay as they are."""
         await self._folders.remove(folder_id)
 
+    async def gate(self) -> Boundary:
+        """Return the gate as it is now, for a part of Lumi that only reads files."""
+        folders = await self._folders.all()
+        return await asyncio.to_thread(Boundary, [*folders], self._closed())
+
     async def list_folder(self, path: str) -> Listing:
         return await self._use(path, _list)
 

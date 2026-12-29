@@ -52,6 +52,9 @@ export function useLiveFeed() {
         if (job.kind === 'import' && ['done', 'cancelled'].includes(job.status)) {
           dispatch(workApi.util.invalidateTags(['Records']));
         }
+        if (job.kind === 'index' && job.status !== 'running') {
+          dispatch(workApi.util.invalidateTags(['Documents']));
+        }
         if (job.kind === 'reminder' && job.status === 'done') notify(job);
       } else if (news.about === 'start' || news.item?.status !== 'uploading') mustReload = true;
       timer ??= setTimeout(apply, COLLECT_MS);

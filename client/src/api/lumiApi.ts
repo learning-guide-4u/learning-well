@@ -127,6 +127,9 @@ export const lumiApi = createApi({
     'Messages',
     'Models',
     'Usage',
+    'Documents',
+    'Contradictions',
+    'Quality',
   ],
   endpoints: (build) => ({
     /** Cheap and not recorded by the backend, so it can be called often. */

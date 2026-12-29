@@ -21,7 +21,7 @@ The kinds of records are defined in `core/records.py`, and all of them share one
 new kind therefore needs no change to the database (see [shared terms](shared-terms.md)).
 
 To change the structure itself, change `models/tables.py` and add the next file in `migrations`, such as
-`step_0009_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
+`step_0010_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
 runs the missing steps. A test checks that the steps and the tables agree. With the first step after a
 release, set `PREVIOUS_RELEASE` in `core/database.py` to the last step of that release, because
 `undo-upgrade` goes back to it.
@@ -40,6 +40,16 @@ the call has no fallback and no cost.
 - **The instructions:** change `COMMON` or `INSTRUCTIONS` in the same file. The code that is saved with every
   call changes by itself.
 - **Tests** use the invented models in `tests/fake_models.py`. A test must never call a real one.
+
+### Working with documents
+
+- **A kind of file:** add its ending to `KINDS` in `services/readers.py`, and a function that returns its passages with
+  their places. Raise `UnreadableError` with a reason that the user understands.
+- **The search:** after each change of the numbers in `services/retrieval.py`, change `METHOD` too. The quality
+  screen then shows from which run on the new way counts. Run the question set before and after.
+- **The index:** if its structure changes, raise its version in `repositories/index.py`. Lumi then builds it anew.
+- **Before anything is shown,** ask `Retrieval.choice` or `Retrieval.allowed`. They leave out what Lumi may not use now.
+- **Tests** use the folder from `tests/sample_documents.py`, and invented meanings in place of the real model.
 
 ### Adding a kind of job
 
@@ -101,7 +111,8 @@ data through props. Only pages connect to the API or the store.
 ### Rules
 
 - **Backend calls:** only `api/request.ts` sends requests. Add new calls to `api/lumiApi.ts`,
-  to `api/workApi.ts` for chats, jobs, reminders and uploads, or to `api/modelsApi.ts` for models and costs.
+  to `api/workApi.ts` for chats, jobs, reminders and uploads, to `api/modelsApi.ts` for models and costs, or to
+  `api/documentsApi.ts` for documents.
 - **Text from a model:** show it only with `SafeMarkdown`, never as HTML.
 - **Money:** show the amounts that the server sends, with `utils/money.ts`. Never add them up in the client.
 - **Session:** read it only through `api/session.ts`. Never put it, or the API token, in the store, an

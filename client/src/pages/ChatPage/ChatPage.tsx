@@ -45,6 +45,9 @@ const ASSISTANTS: Record<Assistant, string> = {
   personal: 'Your whole day: calendar, tasks and notes. It knows your habits.',
   calendar: 'Finds, adds, moves and cancels events.',
   tasks: 'Finds, adds, changes and finishes tasks.',
+  documents: 'Answers from your own files, and shows where it found it.',
+  research: 'Larger questions, answered from several files.',
+  tables: 'Adds up, counts and compares your Excel and CSV files.',
 };
 const ASSISTANT_NAMES = Object.keys(ASSISTANTS) as Assistant[];
 

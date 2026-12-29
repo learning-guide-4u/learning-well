@@ -82,7 +82,7 @@ export interface ChoiceOutcome {
 export interface ModelCall {
   id: string;
   model: string;
-  purpose: 'reply' | 'shorten' | 'check' | 'compare';
+  purpose: 'reply' | 'shorten' | 'check' | 'compare' | 'documents';
   /** "ok", "stopped", or a kind of failure. */
   result: string;
   detail: string;

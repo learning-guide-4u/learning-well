@@ -1,7 +1,7 @@
 @use '@/styles/screens';
 
 .rail {
-  width: 218px;
+  width: 230px;
   padding: 12px 10px;
   overflow-y: auto;
   border-right: 1px solid var(--border);
@@ -61,12 +61,6 @@
   background: var(--primary-soft);
   color: var(--primary-text);
   font-weight: 700;
-}
-
-@media (max-width: 1279px) {
-  .rail {
-    width: 200px;
-  }
 }
 
 @media (max-width: 1023px) {

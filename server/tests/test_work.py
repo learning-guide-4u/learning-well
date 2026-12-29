@@ -25,6 +25,7 @@ from app.services import uploads as upload_service
 from app.services.jobs import CannotWorkError, JobRunner, LiveFeed, Report, Worker
 from app.services.uploads import check_content
 from tests.conftest import LocalClient, sign_in
+from tests.sample_documents import pdf
 
 API = "/api/v1"
 
@@ -395,9 +396,18 @@ def test_an_archive_is_imported_once(lumi: TestClient, store: SettingsStore) -> 
     assert imported(lumi)["note"].startswith("0 added, 4 were there already")
 
 
+def test_a_pdf_becomes_a_note(lumi: TestClient) -> None:
+    send(lumi, "chapter.pdf", pdf(["First page", "Second page"]))
+    assert imported(lumi)["note"] == "1 added"
+    assert [(n["title"], n["text"]) for n in notes(lumi)] == [
+        ("chapter", "First page\n\nSecond page")
+    ]
+
+
 @pytest.mark.parametrize(
     ("name", "content", "reason"),
     [
+        ("report.pdf", b"plain text", "not a PDF file"),
         ("report.txt", b"MZ\x90\0program", "not a text file"),
         ("report.md", b"\0\1\2" * 99, "not a text file"),
         ("report.docx", b"plain text", "not a Word file"),
@@ -419,7 +429,11 @@ def test_a_file_that_is_not_what_it_says(
 
 @pytest.mark.parametrize(
     ("name", "content", "reason"),
-    [("setup.exe", b"MZ", "document type"), ("a.pdf", b"%PDF", "PDF"), ("a.txt", b"", "empty")],
+    [
+        ("setup.exe", b"MZ", "document type"),
+        ("a.pages", b"x", "document type"),
+        ("a.txt", b"", "empty"),
+    ],
 )
 def test_a_file_that_is_refused_at_once(
     lumi: TestClient, name: str, content: bytes, reason: str
