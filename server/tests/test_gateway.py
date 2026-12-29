@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from collections.abc import Callable, Coroutine, Iterator, Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -416,6 +417,31 @@ def test_another_key_in_the_same_line_is_used_at_once(
 def test_an_own_provider_needs_a_safe_address(url: str, is_fine: bool) -> None:
     keys = KeyRing({"CUSTOM_LLM_URL": url, "CUSTOM_LLM_API_KEY": "k", "CUSTOM_LLM_NAME": "Office"})
     assert [(p.id, p.name) for p in keys.ready()] == ([("custom", "Office")] if is_fine else [])
+
+
+def test_a_key_with_an_address_of_its_own(settings: SettingsStore, fakes: FakeModels) -> None:
+    lines = {
+        "LLM_API_KEY": "sk-ant-FAKE",  # Also with this form, it must only go to the address.
+        "LLM_BASE_URL": "https://llm.example.com/v1/",
+        "LLM_MODEL": "@anthropic/claude-opus-5-6, @anthropic/new-model",
+    }
+    keys = KeyRing(lines)
+    [provider] = keys.ready()
+    assert (provider.id, provider.url) == ("custom", "https://llm.example.com/v1")
+    assert keys.key(provider) == "sk-ant-FAKE" and keys.problem() == ""
+
+    async def work(gateway: Gateway) -> None:
+        first, second = (await gateway.order())[:2]
+        assert first.id == "custom/@anthropic/claude-opus-5-6" and first.price.input == 4_000_000
+        assert second.name == "@anthropic/new-model" and second.price.input == 0
+        assert await gateway.is_ready() and await gateway.key_problem() == ""
+        # What the user corrects on the Models screen counts more.
+        await gateway.usage.save_model(replace(second, price=dollars(1, 2)))
+        assert (await gateway.order())[1].price == dollars(1, 2)
+
+    run(settings, fakes, work, lines)
+    wrong = KeyRing(lines | {"LLM_BASE_URL": "http://llm.example.com/v1"})
+    assert wrong.ready() == [] and "https://" in wrong.problem()
 
 
 def test_langchain_reports_to_nobody() -> None:

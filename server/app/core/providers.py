@@ -6,7 +6,7 @@ provider is only a name, an address and the name of its key. To support one more
 
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -101,6 +101,8 @@ PROVIDERS = (
 
 # One line in .env for a key of any provider. Lumi sees by its form whose key it is.
 ANY_KEY, ANY_PROVIDER = "LLM_API_KEY", "LLM_PROVIDER"
+# Some keys come with an address, such as that of a company, and with the names of their models.
+ANY_URL, ANY_MODEL = "LLM_BASE_URL", "LLM_MODEL"
 KEY_FORMS = (
     ("anthropic", re.compile(r"sk-ant-")),
     ("openrouter", re.compile(r"sk-or-")),
@@ -114,6 +116,8 @@ KEY_FORMS = (
 KEY_NAMES = (
     ANY_KEY,
     ANY_PROVIDER,
+    ANY_URL,
+    ANY_MODEL,
     *(name for provider in PROVIDERS for name in provider.key_names),
 )
 
@@ -201,7 +205,7 @@ class KeyRing:
         extra = []
         if url := _checked_url(self._environment.get(OLLAMA_URL, "")):
             extra.append(Provider("ollama", "Ollama, on this computer", url, ()))
-        if url := _checked_url(self._environment.get(CUSTOM_URL, "")):
+        if url := _checked_url(self._read(ANY_URL) or self._read(CUSTOM_URL)):
             name = self._environment.get(CUSTOM_NAME, "Your own provider")
             extra.append(Provider("custom", name, url, (CUSTOM_KEY,)))
         return [*PROVIDERS, *extra]
@@ -211,6 +215,8 @@ class KeyRing:
 
     def main(self) -> str:
         """Return the id of the provider whose key is in the line for any key, or nothing."""
+        if url := self._read(ANY_URL):  # The key belongs to this address and to no other.
+            return "custom" if _checked_url(url) else ""
         key = self._read(ANY_KEY)
         if not key:
             return ""
@@ -220,18 +226,39 @@ class KeyRing:
 
     def problem(self) -> str:
         """Say why the key in the line for any key cannot be used, or return nothing."""
+        if (url := self._read(ANY_URL)) and not _checked_url(url):
+            return f"The address in {ANY_URL} must begin with https://, so the key was not sent."
         if not self._read(ANY_KEY) or self.main():
             return ""
         known = ", ".join(provider.id for provider in self.providers())
         return (
             f"Lumi cannot tell whose key is in {ANY_KEY}, so it has not sent it anywhere. "
-            f"Add a second line, such as {ANY_PROVIDER}=mistral. Possible names: {known}."
+            f"If you got an address (base URL) with the key, add the line {ANY_URL}= with it. "
+            f"Otherwise add a line such as {ANY_PROVIDER}=mistral. Possible names: {known}."
         )
+
+    def named_models(self) -> list[Model]:
+        """The models that the user wrote into .env, the first one is the default.
+
+        If Lumi knows a model under this name, it takes its price. Otherwise the price is 0 until
+        the user enters it on the Models screen.
+        """
+        provider_id = self.main()
+        names = [name.strip() for name in self._read(ANY_MODEL).split(",")]
+        if not provider_id:
+            return []
+        found = []
+        for name in dict.fromkeys(filter(None, names)):
+            short = name.rpartition("/")[2]
+            known = next((m for m in MODELS if m.name.rpartition("/")[2] == short), None)
+            model = known or Model("", Price(0, 0), 200_000)
+            found.append(replace(model, id=f"{provider_id}/{name}"))
+        return found
 
     def key(self, provider: Provider) -> str | None:
         """Return the key, or None if it is missing. A provider without key names needs none."""
         if provider.id == self.main():
-            return self._read(ANY_KEY)
+            return self._read(ANY_KEY) or "none"
         found = (self._read(name) for name in provider.key_names)
         key = next((value for value in found if value), None)
         return key or (None if provider.key_names and provider.id != "custom" else "none")

@@ -92,7 +92,7 @@ npm.cmd run build
 cd ..
 ```
 
-Expected: **705 passed** for the server and **227 passed** for the client. Do not commit until both are right.
+Expected: **706 passed** for the server and **227 passed** for the client. Do not commit until both are right.
 A yellow note of the build about the size of a file is fine.
 
 If the client tests stop with "failed to find the runner", the folder was opened with a small `c:`. Run `cd` with
@@ -196,7 +196,16 @@ cd server
 cd ..
 ```
 
-Add a key of any provider as the [README](../../README.md#language-models-and-keys) describes. Then follow the
+Add a key as the [README](../../README.md#language-models-and-keys) describes. If it came with an address (base URL), it
+needs three lines in `.env` in Lumi's own folder, exactly as they were given:
+
+```text
+LLM_API_KEY=your-key
+LLM_BASE_URL=https://llm.example.com/v1
+LLM_MODEL=@anthropic/claude-opus-5-6
+```
+
+To test the key, ask "Hello" in the chat, and then "What is on my calendar today?". Then follow the
 demonstrations in the design notes of [M5](../m5/design.md#demonstration) and [M6](design.md#demonstration). When
 Lumi starts for the first time, it makes a backup of the database and then upgrades it. Your data stays as it is.
 

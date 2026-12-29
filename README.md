@@ -126,13 +126,26 @@ and Together AI. For the last two, also add a model on the **Models** screen.
 The keys of Mistral and DeepSeek look like those of other companies. Lumi never sends a key to a company that may
 be the wrong one, so it asks for a second line, `LLM_PROVIDER=mistral` or `LLM_PROVIDER=deepseek`.
 
+**A key with a base URL,** for example from your company: add the address and the model, exactly as they were given to you.
+Lumi then sends the key only to this address.
+
+```text
+LLM_API_KEY=your-key
+LLM_BASE_URL=https://llm.example.com/v1
+LLM_MODEL=@anthropic/claude-opus-5-6
+```
+
+The address must be "OpenAI compatible". Several models can be separated with commas: the first is the default, and the
+others stand in for it. If Lumi does not know the price of a model, it counts 0 until you enter it on the **Models**
+screen.
+
 **Other possibilities:**
 
 | What you want | Lines in `.env` |
 |---|---|
 | Several keys at once, so that one provider stands in for another | One more line for each, with its own name: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `TOGETHER_API_KEY` or `OPENROUTER_API_KEY` |
 | Ollama, on this computer | `OLLAMA_URL=http://127.0.0.1:11434/v1`. It needs no key |
-| Any other provider that is "OpenAI compatible" | `CUSTOM_LLM_URL`, `CUSTOM_LLM_API_KEY`, and `CUSTOM_LLM_NAME` for its name in Lumi |
+| A provider with a base URL beside the key in `LLM_API_KEY` | `CUSTOM_LLM_URL`, `CUSTOM_LLM_API_KEY`, and `CUSTOM_LLM_NAME` for its name in Lumi |
 
 An API key is not the same as a subscription to ChatGPT or Claude. You create it on the website of the provider,
 and pay there for what you use.

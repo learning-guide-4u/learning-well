@@ -32,7 +32,7 @@ from langchain_core.utils.function_calling import convert_to_openai_tool  # noqa
 
 from app.core.errors import LumiError  # noqa: E402
 from app.core.observability import recorder  # noqa: E402
-from app.core.providers import MODELS, KeyRing, Model, Provider  # noqa: E402
+from app.core.providers import ANY_MODEL, MODELS, KeyRing, Model, Provider  # noqa: E402
 from app.core.settings import AUTOMATIC, Failure, SettingsStore  # noqa: E402
 from app.repositories.usage import ModelCall, Purpose, UsageStore  # noqa: E402
 
@@ -198,7 +198,9 @@ class Gateway:
         """List the models that Lumi knows, with the user's own ones and changes."""
         own = {model.id: model for model in await self.usage.own_models()}
         known = []
-        for model in MODELS:
+        named = self.keys.named_models()
+        names = {model.id for model in named}
+        for model in [*named, *(model for model in MODELS if model.id not in names)]:
             mine = own.pop(model.id, None)
             if mine and mine.price == replace(model.price, long=None):
                 mine = replace(mine, price=model.price)  # Only its state was changed.
@@ -248,7 +250,10 @@ class Gateway:
         ready = self.keys.ready()
         if not ready or await self.is_ready():
             return ""
-        return f"Lumi knows no model of {ready[0].name} yet. Add one on the Models screen."
+        return (
+            f"Lumi knows no model of {ready[0].name} yet. Add the line {ANY_MODEL}= with its name "
+            "to the .env file, or add it on the Models screen."
+        )
 
     async def is_ready(self) -> bool:
         return any(not self.problem(model) for model in await self.order())
