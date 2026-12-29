@@ -10,8 +10,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.core.records import Message
 from app.services import chat as chat_service
+from app.services.chat import Turn, Update
 from tests.conftest import LocalClient, sign_in
 
 WORDS = ["The plan 🚀 ", "changed ", "on Saturday."]
@@ -23,22 +23,23 @@ class Source:
     def __init__(self) -> None:
         self.allowed = 99
         self.fails = False
-        self.asked: list[tuple[list[str], str]] = []
+        self.asked: list[tuple[str, str]] = []
 
-    async def write(self, messages: list[Message], so_far: str) -> AsyncIterator[str]:
+    async def write(self, turn: Turn) -> AsyncIterator[Update]:
         import asyncio
 
-        self.asked.append(([message.text for message in messages], so_far))
+        so_far = turn.so_far
+        self.asked.append((turn.question, so_far))
         position = 0
         for number, word in enumerate(WORDS):
             while number >= self.allowed:
                 if self.fails:
                     raise ConnectionError
                 await asyncio.sleep(0.01)
-                yield ""
+                yield Update()
             position += len(word)
             if position > len(so_far):
-                yield word
+                yield Update(word)
 
 
 @pytest.fixture
@@ -123,7 +124,7 @@ def test_stop_ends_the_reply_and_keeps_the_text(chat: TestClient, source: Source
     chat.post(f"/api/v1/replies/{reply_id}/continue", json={})
     rest = read(chat, reply_id, start=len(WORDS[0]))
     assert "".join(line["text"] for line in rest) == "".join(WORDS[1:])
-    assert source.asked[-1] == (["What changed?"], WORDS[0])
+    assert source.asked[-1] == ("What changed?", WORDS[0])
     wait_for(chat, chat_id, "complete", "".join(WORDS))
 
 
@@ -173,7 +174,7 @@ def test_one_reply_at_a_time_in_a_chat(chat: TestClient, source: Source) -> None
     wait_for(chat, chat_id, "complete", "".join(WORDS))
     second = send(chat, "And now?", chat_id=chat_id)
     read(chat, second["reply"]["id"])
-    assert source.asked[-1][0] == ["What changed?", "".join(WORDS), "And now?"]
+    assert source.asked[-1][0] == "And now?"
     path = f"/api/v1/replies/{sent['reply']['id']}/continue"
     assert chat.post(path, json={}).status_code == 400
 

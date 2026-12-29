@@ -11,6 +11,7 @@ from app.core.database import remove_old_backups
 from app.core.observability import recorder, remove_old_activity
 from app.core.settings import Settings, SettingsStore
 from app.repositories.records import DatedRecord, RecordStore
+from app.repositories.usage import UsageStore
 
 EVERY_SECONDS = 24 * 60 * 60
 # Quick saves are thinned out only after a day, so that nothing recent is lost.
@@ -21,11 +22,11 @@ WARN_BEFORE = timedelta(days=30)
 logger = logging.getLogger(__name__)
 
 
-async def keep_tidy(store: RecordStore, settings: SettingsStore) -> None:
+async def keep_tidy(store: RecordStore, settings: SettingsStore, usage: UsageStore) -> None:
     """Apply the rules when Lumi starts, and then once a day."""
     while True:
         try:
-            await apply_rules(store, settings, datetime.now(UTC))
+            await apply_rules(store, settings, datetime.now(UTC), usage)
         except Exception:
             # Tidying up can wait. The user's work goes on.
             logger.exception("The rules for old data could not be applied. Lumi tries again later")
@@ -37,7 +38,9 @@ async def expiring_soon(store: RecordStore, settings: Settings, now: datetime) -
     return await store.old_items(now - timedelta(days=settings.old_item_days) + WARN_BEFORE)
 
 
-async def apply_rules(store: RecordStore, settings: SettingsStore, now: datetime) -> None:
+async def apply_rules(
+    store: RecordStore, settings: SettingsStore, now: datetime, usage: UsageStore | None = None
+) -> None:
     values = settings.current
     old = now - timedelta(days=values.old_item_days)
     trash = now - timedelta(days=values.trash_days)
@@ -48,4 +51,6 @@ async def apply_rules(store: RecordStore, settings: SettingsStore, now: datetime
         run.add(moved_to_trash=await store.move_old_to_trash(old, now))
         run.add(removed_versions=await store.remove_old_versions(old, now - THIN_AFTER))
         run.add(removed_backups=remove_old_backups(values.data_folder, trash))
+        if usage:
+            run.add(removed_call_texts=await usage.remove_old_texts(activity))
         run.add(removed_activity_days=remove_old_activity(values.data_folder, activity))

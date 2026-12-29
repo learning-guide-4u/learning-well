@@ -1,6 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { Button } from '@/components/atoms/Button/Button';
+import errorImage from '@/assets/illustrations/ill-error.svg';
 import { Icon } from '@/components/atoms/Icon/Icon';
+import { Pill } from '@/components/atoms/Pill/Pill';
+import { SafeMarkdown } from '@/components/molecules/SafeMarkdown/SafeMarkdown';
+import type { Action } from '@/types/work';
 import { classNames } from '@/utils/classNames';
 import type { ReplyView } from '@/hooks/useReply';
 import styles from './ChatThread.module.scss';
@@ -70,14 +75,17 @@ interface ReplyProps {
   /** Only the last reply can go on. */
   isLast: boolean;
   onContinue: (fromStart: boolean) => Promise<void>;
+  /** Who wrote it and what it cost. */
+  footer?: ReactNode;
 }
 
 /** A reply. Whatever happened to it, it says so. Only a finished one looks finished. */
-export function Reply({ reply, isLast, onContinue }: ReplyProps) {
-  const { text, end, connection, isLive } = reply;
+export function Reply({ reply, isLast, onContinue, footer }: ReplyProps) {
+  const { text, end, connection, isLive, actions, note, problem } = reply;
   const [busy, setBusy] = useState<'retry' | 'continue' | null>(null);
   const isLost = connection === 'lost' && !end;
   const isWriting = !end && !isLost;
+  const isEmpty = !text && !actions.length; // No model could even begin.
 
   async function goOn(fromStart: boolean) {
     setBusy(fromStart ? 'retry' : 'continue');
@@ -92,7 +100,7 @@ export function Reply({ reply, isLast, onContinue }: ReplyProps) {
       loading={busy === 'retry'}
       onClick={() => void goOn(true)}
     >
-      Retry
+      {isEmpty ? 'Send again' : 'Retry'}
     </Button>
   );
   const goOnButton = (
@@ -113,8 +121,22 @@ export function Reply({ reply, isLast, onContinue }: ReplyProps) {
       </span>
       <div className={classNames(styles.card, (isLost || end === 'incomplete') && styles.broken)}>
         {/* A reply that the user has watched stays open. */}
-        <LongText text={text} canFold={!isLive} isWriting={isWriting} />
+        {(text || isWriting) && (
+          <LongText text={text} canFold={!isLive} isWriting={isWriting} isMarkdown />
+        )}
+        {actions.length > 0 && (
+          <ul className={styles.actions} aria-label="What was changed">
+            {actions.map((action, index) => (
+              <ActionCard key={index} action={action} />
+            ))}
+          </ul>
+        )}
         {isLive && <Spoken text={text} end={end} />}
+        {note && isWriting && (
+          <p className={styles.meta} role="status">
+            <Icon name="loader" size={14} spin /> {note}
+          </p>
+        )}
         {connection === 'reconnecting' && !end && (
           <p className={styles.meta}>
             <Icon name="loader" size={14} spin /> The connection broke off. Reconnecting…
@@ -133,22 +155,63 @@ export function Reply({ reply, isLast, onContinue }: ReplyProps) {
         )}
         {(isLost || end === 'incomplete') && (
           <div className={styles.state} role={isLive ? 'alert' : undefined}>
+            {isEmpty && problem && <img src={errorImage} alt="" width={96} height={72} />}
             <p>
               <Icon name={isLost ? 'wifi-off' : 'circle-alert'} />
               {isLost
                 ? 'Connection lost. This reply is incomplete.'
-                : 'This reply was cut off. It is incomplete.'}
+                : problem || 'This reply was cut off. It is incomplete.'}
+              {isEmpty && problem && ' Your message is kept.'}
             </p>
             {isLast && (
               <>
                 {retry}
-                {goOnButton}
+                {!isEmpty && goOnButton}
               </>
             )}
           </div>
         )}
+        {footer}
       </div>
     </article>
+  );
+}
+
+const PLACES: Record<string, { icon: string; link: (action: Action) => string }> = {
+  event: {
+    icon: 'calendar',
+    link: ({ record_id: id, day }) =>
+      `/calendar?${day ? `day=${day}&event=${id}&at=${day}` : `event=${id}`}`,
+  },
+  task: { icon: 'list-checks', link: ({ record_id: id }) => `/tasks?task=${id}` },
+  note: { icon: 'sticky-note', link: ({ record_id: id }) => `/notes?note=${id}` },
+};
+const GONE = ['Deleted', 'Cancelled', 'Forgot'];
+
+/** What an assistant changed. The user can go there and look. */
+function ActionCard({ action }: { action: Action }) {
+  const { done, title, detail, record_id: id, record_kind: kind } = action;
+  const place = PLACES[kind];
+  const canOpen = id && place && !GONE.includes(done) && (kind !== 'event' || action.day);
+  return (
+    <li className={styles.action}>
+      <span className={styles.tile}>
+        <Icon name={place?.icon ?? 'brain'} />
+      </span>
+      <p>
+        <strong>
+          {done} “{title}”
+        </strong>
+        <span>
+          {detail}
+          {detail && canOpen && ' · '}
+          {canOpen && <Link to={place.link(action)}>View {kind}</Link>}
+        </span>
+      </p>
+      <Pill tone="success" dot>
+        Done
+      </Pill>
+    </li>
   );
 }
 
@@ -156,17 +219,20 @@ interface LongTextProps {
   text: string;
   canFold: boolean;
   isWriting?: boolean;
+  isMarkdown?: boolean;
 }
 
-function LongText({ text, canFold, isWriting = false }: LongTextProps) {
+function LongText({ text, canFold, isWriting = false, isMarkdown = false }: LongTextProps) {
   const [isOpen, setIsOpen] = useState(false);
   const isFolded = canFold && !isOpen && text.length > FOLD_AFTER;
+  const shown = isFolded ? `${cut(text, FOLD_AFTER)}…` : text;
   return (
     <>
-      <p className={styles.text}>
-        {isFolded ? `${cut(text, FOLD_AFTER)}…` : text}
-        {isWriting && <span className={styles.cursor} aria-hidden="true" />}
-      </p>
+      {isMarkdown ? (
+        <SafeMarkdown text={shown} isWriting={isWriting} />
+      ) : (
+        <p className={styles.text}>{shown}</p>
+      )}
       {canFold && text.length > FOLD_AFTER && (
         <button
           type="button"

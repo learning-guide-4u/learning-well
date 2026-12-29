@@ -1,4 +1,5 @@
 .thread {
+  position: relative; // Keeps hidden text inside. Otherwise the page gets a second scroll bar.
   min-height: 0;
   overflow-y: auto;
 }
@@ -57,26 +58,45 @@
   overflow-wrap: anywhere;
 }
 
-.cursor {
-  display: inline-block;
-  width: 7px;
-  height: 15px;
-  margin-left: 2px;
-  background: var(--primary);
-  vertical-align: text-bottom;
-  animation: blink 1s steps(2, jump-none) infinite;
+.actions {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
 }
 
-@keyframes blink {
-  to {
-    opacity: 0;
+.action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-base);
+  font-size: 12.5px;
+  line-height: 18px;
+
+  p {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  p > span {
+    display: block;
+    color: var(--text-2);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .cursor {
-    animation: none;
-  }
+.tile {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  background: var(--primary-soft);
+  color: var(--primary-text);
 }
 
 .meta {

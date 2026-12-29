@@ -10,8 +10,10 @@ from pydantic import SecretStr
 from app import cli
 from app.core.database import DATABASE_NAME
 from app.core.observability import Recorder, latest_runs
+from app.core.providers import KEY_NAMES
+from app.core.redaction import Redactor
 from app.core.sessions import SessionSigner
-from app.core.settings import LLM_KEY_VARIABLES, load_environment
+from app.core.settings import load_environment
 
 
 @pytest.fixture
@@ -49,6 +51,15 @@ def test_setup_then_run(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert (home / "data" / DATABASE_NAME).exists()
 
 
+def test_stopping_with_ctrl_c_is_not_an_error(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def stop(_: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("app.cli.LumiServer.run", stop)
+    cli.main(["setup"])
+    assert cli.main(["run"]) == 0
+
+
 def test_setup_again_keeps_the_token_and_other_keys(home: Path) -> None:
     home.mkdir()
     (home / ".env").write_text("OTHER_KEY=kept", encoding="utf-8")
@@ -57,18 +68,22 @@ def test_setup_again_keeps_the_token_and_other_keys(home: Path) -> None:
     cli.main(["setup"])
 
     assert (home / ".env").read_text(encoding="utf-8") == first
-    assert first.startswith("OTHER_KEY=kept\nLUMI_API_TOKEN=")
+    assert first.startswith("OTHER_KEY=kept\nLUMI_API_TOKEN=") and first.endswith(
+        "\nLLM_API_KEY=\n"
+    )
 
 
 def test_missing_llm_key_is_reported_at_the_start(
     home: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    for name in LLM_KEY_VARIABLES:
+    for name in KEY_NAMES:
         monkeypatch.delenv(name, raising=False)
     cli.main(["setup"])
 
     assert cli.main(["run"]) == 0
     assert "The LLM key is missing" in caplog.text
+    # The rules that hide secrets must leave the instruction readable.
+    assert "into the line LLM_API_KEY in" in Redactor().redact(caplog.text)
 
     caplog.clear()
     monkeypatch.setenv("OPENAI_API_KEY", "sk-FAKE-for-this-test")

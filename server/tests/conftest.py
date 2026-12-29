@@ -13,6 +13,7 @@ from pydantic import SecretStr
 from app.core.data_folder import create_data_folder
 from app.core.database import DATABASE_NAME, undo_upgrade, upgrade_database
 from app.core.observability import recorder
+from app.core.providers import KeyRing
 from app.core.redaction import Redactor
 from app.core.settings import SettingsStore
 from app.main import create_app
@@ -58,7 +59,7 @@ def store(tmp_path: Path) -> SettingsStore:
 def app(store: SettingsStore, monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     monkeypatch.setattr(recorder, "_folder", None)
     recorder.configure(store.current.data_folder, Redactor([TOKEN]))
-    return create_app(store, SecretStr(TOKEN), llm_key_present=False)
+    return create_app(store, SecretStr(TOKEN), KeyRing({}))
 
 
 @pytest.fixture

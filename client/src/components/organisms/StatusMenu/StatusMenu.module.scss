@@ -2,6 +2,13 @@
   position: relative;
 }
 
+/* The menu below shows it too. */
+@media (max-width: 639px) {
+  .address {
+    display: none;
+  }
+}
+
 .toggle {
   display: grid;
   place-items: center;

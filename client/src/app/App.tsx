@@ -13,6 +13,8 @@ const FilesPage = lazy(() => import('@/pages/FilesPage/FilesPage'));
 const ChatPage = lazy(() => import('@/pages/ChatPage/ChatPage'));
 const JobsPage = lazy(() => import('@/pages/JobsPage/JobsPage'));
 const RemindersPage = lazy(() => import('@/pages/RemindersPage/RemindersPage'));
+const UsagePage = lazy(() => import('@/pages/UsagePage/UsagePage'));
+const ModelsPage = lazy(() => import('@/pages/ModelsPage/ModelsPage'));
 const TrashPage = lazy(() => import('@/pages/TrashPage/TrashPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage/SettingsPage'));
 
@@ -29,6 +31,8 @@ export function App() {
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/reminders" element={<RemindersPage />} />
         <Route path="/jobs" element={<JobsPage />} />
+        <Route path="/usage" element={<UsagePage />} />
+        <Route path="/models" element={<ModelsPage />} />
         <Route path="/trash" element={<TrashPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>

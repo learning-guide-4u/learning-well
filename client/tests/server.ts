@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Setting, SettingsChanges, Status } from '@/types/api';
+import type { Usage } from '@/types/models';
 import type { JobPage } from '@/types/work';
 
 export const BACKEND = 'http://127.0.0.1:8000';
@@ -18,11 +19,13 @@ export const STATUS_URL = `${BACKEND}/api/v1/status`;
 export const SETTINGS_URL = `${BACKEND}/api/v1/settings`;
 
 export const JOBS_URL = `${BACKEND}/api/v1/jobs`;
+export const USAGE_URL = `${BACKEND}/api/v1/usage`;
 export const LIVE_URL = `${BACKEND}/api/v1/live`;
 
 export const status: Status = {
   version: '0.1.0',
   llm_key_present: true,
+  llm_key_problem: '',
   settings_problem: null,
   waiting_for_restart: [],
 };
@@ -44,6 +47,23 @@ export const noJobs: JobPage = {
   places_in_use: 0,
   paused: [],
   unseen: [],
+};
+
+const nothing = { usd: '0.00', replies: 0, calls: 0, failed_calls: 0, failed_usd: '0.00' };
+
+export const noUsage: Usage = {
+  today: nothing,
+  week: nothing,
+  month: nothing,
+  all: nothing,
+  monthly_budget_usd: 0,
+  days: ['01', '02', '03', '04', '05', '06', '07'].map((day) => ({
+    day: `2026-01-${day}`,
+    usd: '0.00',
+    replies: 0,
+  })),
+  by_model: [],
+  by_assistant: [],
 };
 
 /** An answer that comes line by line. It stays open, unless it is told to end. */
@@ -94,7 +114,8 @@ export const server = setupServer(
       ? sessionAnswer()
       : errorAnswer(401, 'link_rejected', 'This sign-in link was already used or is too old.');
   }),
-  // Every screen shows the number of jobs and follows the news.
+  // Every screen shows the cost of today and the number of jobs, and follows the news.
+  http.get(USAGE_URL, () => HttpResponse.json(noUsage)),
   http.get(JOBS_URL, () => HttpResponse.json(noJobs)),
   http.get(LIVE_URL, () => linesAnswer([{ about: 'start' }])),
   http.get(SETTINGS_URL, () => HttpResponse.json({ settings })),

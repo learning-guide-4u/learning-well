@@ -1,0 +1,151 @@
+.text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin: var(--space-1) 0 0;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  h2 {
+    font-size: 15.5px;
+  }
+
+  p,
+  li {
+    white-space: pre-wrap;
+  }
+
+  ul,
+  ol {
+    padding-left: 22px;
+  }
+
+  li > .text {
+    gap: var(--space-1);
+  }
+
+  blockquote {
+    margin: 0;
+    padding-left: var(--space-3);
+    border-left: 3px solid var(--border-strong);
+    color: var(--text-2);
+  }
+
+  hr {
+    width: 100%;
+    margin: var(--space-1) 0;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  code {
+    padding: 1px 5px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-sunken);
+    font:
+      12.5px/1.5 ui-monospace,
+      Consolas,
+      monospace;
+  }
+
+  pre {
+    margin: 0;
+    padding: 10px 12px;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-sunken);
+
+    code {
+      padding: 0;
+      background: none;
+      overflow-wrap: normal;
+    }
+  }
+
+  small {
+    color: var(--text-2);
+    font-size: 12px;
+  }
+}
+
+.table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th {
+    background: var(--bg-sunken);
+    color: var(--text-2);
+    font-size: 12px;
+  }
+
+  th,
+  td {
+    min-width: 70px;
+    padding: 6px 12px;
+    text-align: left;
+    white-space: pre-line;
+    overflow-wrap: break-word;
+  }
+
+  tbody tr {
+    border-top: 1px solid var(--border);
+  }
+
+  .right {
+    text-align: right;
+  }
+}
+
+.blocked {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--error-soft);
+  color: var(--error-text);
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* The cursor while a reply is being written. It stands behind the last word. */
+.writing:empty::after,
+.writing > :last-child::after {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 2px;
+  background: var(--primary);
+  content: '';
+  vertical-align: text-bottom;
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .writing:empty::after,
+  .writing > :last-child::after {
+    animation: none;
+  }
+}

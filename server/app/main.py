@@ -14,17 +14,22 @@ from app.api.dependencies import require_session
 from app.api.errors import ErrorResponse, add_error_handlers
 from app.api.protection import VERSIONS, ApiVersion, Guard
 from app.api.requests import RUN_ID_HEADER, RequestMiddleware
-from app.api.v1 import calendar, chat, files, hooks, session, system, work
+from app.api.v1 import calendar, chat, files, hooks, models, session, system, work
 from app.api.v1 import records as record_routes
 from app.core.database import Database
+from app.core.providers import KeyRing
 from app.core.sessions import SessionSigner
 from app.core.settings import SettingsStore
 from app.repositories.folders import FolderStore
 from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
+from app.repositories.usage import UsageStore
 from app.repositories.work import Job, WorkStore
-from app.services.chat import ChatService, LocalHelper
+from app.services.assistants import Assistants
+from app.services.chat import ChatService
+from app.services.choices import Choices
 from app.services.files import FileService
+from app.services.gateway import Gateway
 from app.services.hooks import HookRunner
 from app.services.jobs import JobRunner, LiveFeed, Report, Worker
 from app.services.keeping import keep_tidy
@@ -33,13 +38,15 @@ from app.services.settings import follow_settings_file
 from app.services.uploads import UploadService
 
 
-def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool) -> FastAPI:
+def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> FastAPI:
     database = Database(store.current.data_folder)
     records = RecordStore(database)
     hook_store = HookStore(database)
     work_store, feed = WorkStore(database), LiveFeed()
     uploads = UploadService(store.current.data_folder, work_store, records, feed)
-    replies = ChatService(records, LocalHelper(records))
+    usage = UsageStore(database)
+    gateway = Gateway(store, keys, usage)
+    replies = ChatService(records, store, Assistants(records, gateway))
 
     async def ring(job: Job, _: Report) -> str:
         return ""  # The finished job is the reminder. Each window shows it until it was seen.
@@ -58,7 +65,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         tasks = [
             asyncio.create_task(follow_settings_file(store)),
-            asyncio.create_task(keep_tidy(records, store)),
+            asyncio.create_task(keep_tidy(records, store, usage)),
             asyncio.create_task(HookRunner(hook_store, store).run()),
             asyncio.create_task(jobs.run()),
         ]
@@ -66,6 +73,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, *replies.end_all(), return_exceptions=True)
+        await gateway.saved()
         uploads.close()
         await database.close()
 
@@ -79,6 +87,8 @@ def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool
     app.state.uploads = uploads
     app.state.jobs = jobs
     app.state.chat = replies
+    app.state.gateway = gateway
+    app.state.choices = Choices(gateway, store)
 
     def end_streams() -> None:
         feed.close()
@@ -87,7 +97,6 @@ def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool
     app.state.end_streams = end_streams
     signer = SessionSigner(api_token)
     app.state.session_signer = signer
-    app.state.llm_key_present = llm_key_present
 
     add_error_handlers(app)
     app.add_middleware(RequestMiddleware, store=store, guard=Guard(store, signer))
@@ -115,7 +124,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, llm_key_present: bool
         responses={"4XX": {"model": ErrorResponse}, "5XX": {"model": ErrorResponse}},
     )
     v1.include_router(session.sign_in_router)
-    routers = (session, system, record_routes, calendar, files, hooks, chat, work)
+    routers = (session, system, record_routes, calendar, files, hooks, chat, models, work)
     for router in (module.router for module in routers):
         v1.include_router(router, dependencies=[Depends(require_session)])
     app.include_router(v1)

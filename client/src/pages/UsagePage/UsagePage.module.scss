@@ -1,0 +1,203 @@
+@use '@/styles/screens';
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+
+  h2 {
+    font-size: 15px;
+    line-height: 24px;
+  }
+}
+
+.lead {
+  color: var(--text-2);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+
+  @include screens.phone {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  div {
+    padding: 14px 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2xl);
+    background: var(--bg-surface);
+  }
+
+  dt {
+    color: var(--text-2);
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+
+  dd {
+    display: grid;
+    margin: 0;
+    color: var(--text-2);
+    font-size: 12.5px;
+    line-height: 19px;
+    overflow-wrap: anywhere;
+  }
+
+  strong {
+    color: var(--text);
+    font-size: 22px;
+    line-height: 30px;
+  }
+
+  small {
+    font-size: 12px;
+  }
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: var(--space-3);
+}
+
+.chart {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-surface);
+
+  p {
+    color: var(--text-2);
+    font-size: 12.5px;
+    line-height: 19px;
+  }
+
+  > ol {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    align-items: end;
+    gap: var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    justify-items: center;
+    gap: 4px;
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+
+    @include screens.phone {
+      font-size: 11px;
+    }
+  }
+}
+
+.bar {
+  width: 100%;
+  max-width: 34px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--p600);
+}
+
+.table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--bg-surface);
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  thead th {
+    height: 34px;
+    background: var(--bg-sunken);
+    color: var(--text-2);
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  th,
+  td {
+    padding: 6px var(--space-3);
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  tbody tr {
+    border-top: 1px solid var(--border);
+  }
+
+  tbody + tbody {
+    border-top: 2px solid var(--border-strong);
+  }
+
+  tbody th {
+    width: 100%;
+    min-width: 130px;
+    font-weight: 600;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    color: var(--text-2);
+    font-weight: 400;
+    font-size: 12px;
+    line-height: 17px;
+  }
+
+  @include screens.table-as-cards;
+}
+
+.table .open > td {
+  width: 100%;
+}
+
+.sent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+
+  p {
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+
+  h3 {
+    margin: 0 0 var(--space-1);
+    font-size: 13px;
+  }
+
+  pre {
+    max-height: 260px;
+    margin: 0;
+    padding: 10px 12px;
+    overflow: auto;
+    border-radius: var(--radius-lg);
+    background: var(--bg-sunken);
+    font:
+      12px/1.55 ui-monospace,
+      Consolas,
+      monospace;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

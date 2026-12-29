@@ -6,8 +6,9 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from app.core.records import Message, Priority, Reminder, Text
+from app.core.records import Assistant, Message, Priority, Reminder, Text, Zone
 from app.repositories.work import MOST_TRIES, JobKind, JobStatus, UploadStatus
+from app.schemas.models import Usd
 
 type PausableKind = Literal["import", "briefing"]
 
@@ -116,11 +117,22 @@ class ChatsResponse(BaseModel):
     total: int
 
 
+class ReplyCost(BaseModel):
+    model: str
+    """The model that answered, or the last one that was asked."""
+    tokens: int
+    usd: Usd
+    tries: int
+    failed_tries: int
+
+
 class MessagesResponse(BaseModel):
     title: str
     messages: list[Message]
     """The oldest first."""
     has_more: bool
+    costs: dict[UUID, ReplyCost]
+    """What each reply cost. A reply that no model has written is not in it."""
     writing: UUID | None
     """The reply that is being written now. Read along at /replies/{id}."""
 
@@ -131,6 +143,9 @@ class SendRequest(_Request):
     chat_id: UUID | None = None
     """Leave it out to start a new chat."""
     text: Annotated[Text, Field(min_length=1, max_length=100_000)]
+    assistant: Assistant = "personal"
+    zone: Zone = "UTC"
+    """Where the user is, so that "tomorrow at 9" means their own morning."""
 
 
 class SendResponse(BaseModel):
@@ -141,3 +156,4 @@ class SendResponse(BaseModel):
 class ContinueRequest(_Request):
     from_start: bool = False
     """Write the reply again, instead of going on after the last word."""
+    zone: Zone = "UTC"

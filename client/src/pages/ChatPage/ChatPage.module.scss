@@ -21,6 +21,7 @@ main:has(> .page) {
 
 .list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-2);
   min-height: 0;
@@ -131,8 +132,60 @@ main:has(> .page) {
 
 /* A low window needs the room for the text box. */
 @media (max-height: 619px) {
+  .assistant p {
+    display: none;
+  }
+
   .welcome img {
     display: none;
+  }
+}
+
+.assistant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-2);
+
+  p {
+    color: var(--text-2);
+    font-size: 12px;
+  }
+
+  @include screens.phone {
+    label {
+      padding: 0 var(--space-2);
+      font-size: 13px;
+    }
+  }
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+
+  span:first-child::first-letter {
+    text-transform: uppercase;
+  }
+
+  > span:first-child {
+    display: inline-block;
+  }
+
+  button {
+    min-height: 26px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--primary-text);
+    font-weight: 600;
+    cursor: pointer;
   }
 }
 

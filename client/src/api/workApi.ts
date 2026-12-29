@@ -1,4 +1,5 @@
 import type {
+  Assistant,
   Chat,
   Job,
   JobPage,
@@ -11,6 +12,7 @@ import type {
   ReplyLine,
   Upload,
 } from '@/types/work';
+import { localZone } from '@/utils/dates';
 import { lumiApi, withSession } from './lumiApi';
 import { readLines, request } from './request';
 
@@ -78,12 +80,12 @@ export const workApi = lumiApi.injectEndpoints({
     }),
     sendMessage: build.mutation<
       { message: Message; reply: Message },
-      { saveId: string; chatId: string | null; text: string }
+      { saveId: string; chatId: string | null; text: string; assistant: Assistant }
     >({
-      query: ({ saveId, chatId, text }) => ({
+      query: ({ saveId, chatId, text, assistant }) => ({
         path: `${V1}/chats/messages`,
         method: 'POST',
-        body: { save_id: saveId, chat_id: chatId, text },
+        body: { save_id: saveId, chat_id: chatId, text, assistant, zone: localZone() },
       }),
       invalidatesTags: (_, error) => (error ? [] : ['Messages']),
     }),
@@ -95,7 +97,7 @@ export const workApi = lumiApi.injectEndpoints({
       query: ({ id, fromStart }) => ({
         path: `${V1}/replies/${id}/continue`,
         method: 'POST',
-        body: { from_start: fromStart },
+        body: { from_start: fromStart, zone: localZone() },
       }),
       invalidatesTags: ['Messages'],
     }),
@@ -120,15 +122,18 @@ export const {
 
 // These are not cached calls: a file and a running text do not belong in the Redux store.
 
-/** Reads a reply while it is written, from a place in it. It ends without `end` if it breaks off. */
+/**
+ * Reads a reply while it is written, from a place in it. It ends without `end` if it breaks off. The
+ * round goes up when the reply is written anew, and then the place does not count.
+ */
 export const readReply = (
   id: string,
-  start: number,
+  { start, round }: { start: number; round: number },
   signal: AbortSignal,
   onLine: (line: ReplyLine) => void,
 ) =>
   withSession((session) =>
-    readLines(session, `${V1}/replies/${id}?start=${start}`, {
+    readLines(session, `${V1}/replies/${id}?start=${start}&round=${round}`, {
       signal,
       quietMs: REPLY_QUIET_MS,
       onLine: (line) => onLine(line as ReplyLine),

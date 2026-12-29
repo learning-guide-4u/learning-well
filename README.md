@@ -86,10 +86,59 @@ Lumi cannot see any file on your computer until you allow a folder. On the **Fil
 ### Chat
 
 Ask something on the **Chat** screen. The reply appears as it is written, and you can stop it and go on
-later. Until a language model is connected, Lumi only searches your own notes and tasks.
+later. Without the key of a [language model](#language-models-and-keys), Lumi only searches your own notes and
+tasks.
+
+Choose who answers above the message box:
+
+| Assistant | What it does |
+|---|---|
+| Personal | Everything about your day: calendar, tasks and notes |
+| General | Questions, ideas and texts. It can read your data, but not change it |
+| Calendar | Finds, adds, moves and cancels events |
+| Tasks | Finds, adds, changes and finishes tasks |
+
+- For each change, a card shows what was done, with a link to it. Open it to change it again. What was deleted
+  is in the trash.
+- Write "Remember: ..." for a wish that should count in every chat.
+- The cost is below each answer. Open it to see every model that was asked.
+- Old chats can be read without the internet.
 
 If the connection breaks off, Lumi reconnects and goes on after the last word. If you close the window,
 the reply ends after 10 seconds and is marked as incomplete.
+
+### Language models and keys
+
+Put your key behind `LLM_API_KEY=` in the `.env` file in Lumi's folder. The key can be from Claude, ChatGPT,
+Gemini or another provider: Lumi sees by its form whose it is. To change the provider, replace the key. Lumi
+notices it without a restart.
+
+```text
+LLM_API_KEY=your-key
+```
+
+This works for Anthropic (Claude), OpenAI (the models of ChatGPT), Google Gemini, Groq, xAI (Grok), OpenRouter
+and Together AI. For the last two, also add a model on the **Models** screen.
+
+The keys of Mistral and DeepSeek look like those of other companies. Lumi never sends a key to a company that may
+be the wrong one, so it asks for a second line, `LLM_PROVIDER=mistral` or `LLM_PROVIDER=deepseek`.
+
+**Other possibilities:**
+
+| What you want | Lines in `.env` |
+|---|---|
+| Several keys at once, so that one provider stands in for another | One more line for each, with its own name: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `TOGETHER_API_KEY` or `OPENROUTER_API_KEY` |
+| Ollama, on this computer | `OLLAMA_URL=http://127.0.0.1:11434/v1`. It needs no key |
+| Any other provider that is "OpenAI compatible" | `CUSTOM_LLM_URL`, `CUSTOM_LLM_API_KEY`, and `CUSTOM_LLM_NAME` for its name in Lumi |
+
+An API key is not the same as a subscription to ChatGPT or Claude. You create it on the website of the provider,
+and pay there for what you use.
+
+- **Models** shows the providers, models and prices. Choose the default and the order of the others there, and
+  add models that are not in the list. Lumi tries each new one first.
+- **If a model fails,** Lumi tries again and then asks the next one. If all fail, it lists what it tried.
+- **Usage & cost** shows what each answer cost, and exactly what was sent. The invoice of the provider is what
+  counts, because prices can change.
 
 ### Reminders, imports and jobs
 
@@ -152,6 +201,12 @@ folder.
 | `old_item_days` | 365 | 30 to 3650 | At once |
 | `activity_days` | 90 | 1 to 3650 | At once |
 | `max_parallel_jobs` | 2 | 1 to 16 | At once |
+| `fallback_on` | All failures | Kinds of failures, such as `timeout`, `rate_limit` | With the next question |
+| `model_tries` | 2 | 1 to 5 | With the next question |
+| `model_wait_seconds` | 1 | 0 to 60. Doubles with each try | With the next question |
+| `model_timeout_seconds` | 60 | 5 to 600 | With the next question |
+| `chat_memory_tokens` | 20000 | 2000 to 200000 | With the next question |
+| `monthly_budget_usd` | 0, which means none | 0 to 100000. It only informs | At once |
 | `api_port` | 8000 | 1024 to 65535 | After a restart |
 | `data_folder` | `data` in `.lumi` | Any full path | After a restart |
 | `allowed_origins` | `http://127.0.0.1:5173`, `http://localhost:5173` | Addresses on this computer | After a restart |
@@ -166,7 +221,8 @@ If a setting has several values, the first of these wins:
 3. `settings.json`
 4. Default
 
-`paused_jobs` is a setting too, but the button on the **Jobs** screen changes it.
+`paused_jobs` is a setting too, but the button on the **Jobs** screen changes it. In the same way, the
+**Models** screen changes `default_model` and `fallback_models`, after it has tried them.
 
 You can also change settings through the API or by editing the file. Lumi checks the file every second.
 If an edit is wrong, Lumi keeps the last good values and explains the problem.
@@ -174,8 +230,8 @@ If an edit is wrong, Lumi keeps the last good values and explains the problem.
 A restart is needed only for settings that the app is built around when it starts. To see every value
 and its source, run `python -m app settings`.
 
-**LLM key:** add the key of your provider to `.env` as `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY` or
-`OPENAI_API_KEY`, then restart Lumi. Lumi starts without a key, but reports that it is missing.
+**LLM key:** see [Language models and keys](#language-models-and-keys). Lumi starts without a key, but reports
+that it is missing.
 
 **To move your data:** stop Lumi, move the folder, run
 `python -m app setup --data-folder <new folder>` and start Lumi again.
@@ -200,7 +256,8 @@ can open your files. Give other people their own account.
 | Earlier versions of an item | 1 year after they were replaced. The current version always stays |
 | Several quick saves within five minutes | One day, then only the last of them stays |
 | Backups made before an upgrade | 30 days |
-| Activity records and finished jobs | 90 days |
+| Activity records, finished jobs, and the text that was sent to and from models | 90 days |
+| What each call to a model cost | Always |
 | Uploads that were not finished | 7 days |
 
 Lumi applies these rules when it starts and once a day. You can change the times in the settings:
@@ -209,7 +266,8 @@ Lumi applies these rules when it starts and once a day. You can change the times
 
 - **Deleting a project** does not delete its tasks. They stay, without a project. If you restore the
   project, its tasks belong to it again.
-- **Deleting a conversation** also deletes its messages. Restoring it brings them back.
+- **Deleting a conversation** also deletes its messages. Restoring it brings them back. When it is
+  removed for good, so is the text that was sent to models for it.
 - **Removed for good** means that the item, its history and its text are erased from the database.
   Only a backup made before an upgrade can still hold them, until it is removed too.
 
@@ -246,6 +304,14 @@ Lumi applies these rules when it starts and once a day. You can change the times
 | `POST /api/v1/chats/messages` | Send a message, and start the reply | Yes |
 | `GET /api/v1/replies/{id}?start=0` | Read a reply while it is written, one JSON object per line. `start` skips what you have | Yes |
 | `POST /api/v1/replies/{id}/stop` | Stop it. With `/continue`, go on later | Yes |
+| `GET /api/v1/models` | See the providers, models, prices and the order in which they are asked. Never a key | Yes |
+| `POST /api/v1/models/refresh` | Read the keys again, and ask the providers for their models | Yes |
+| `PUT /api/v1/models` | Add a model, or change its price or state. With `DELETE` and its id, take that back | Yes |
+| `POST /api/v1/models/choice` | Change the default model or the fallbacks. The answer has the checks and warnings | Yes |
+| `POST /api/v1/models/compare` | Ask two models the same question, one JSON object per line | Yes |
+| `GET /api/v1/usage?zone=Asia/Kolkata` | See the costs of today, this week, this month and all time | Yes |
+| `GET /api/v1/usage/answers` | See what each answer cost | Yes |
+| `GET /api/v1/usage/replies/{id}` | See every try for one reply. `/usage/calls/{id}/text` shows what was sent | Yes |
 | `GET /api/v1/jobs` | See the jobs, their progress and their problems | Yes |
 | `POST /api/v1/jobs/{id}/cancel` | Cancel a job. Also `/retry`, and `/seen` for a reminder that rang | Yes |
 | `PUT /api/v1/jobs/paused` | Pause the start of new jobs | Yes |
@@ -304,6 +370,15 @@ six months after a new one, and each of its answers has a `Sunset` header with t
 - The app talks only to Lumi on this computer. The page tells the browser to block everything else,
   and the tests fail if the app calls any other address.
 
+## What leaves your computer
+
+Only one thing: when you use a language model, Lumi sends your message to the provider that you chose, together
+with the chat so far, what Lumi should remember, and what the assistant looked up in your calendar, tasks and
+notes. **Usage & cost** shows the exact text. If the default model fails, a fallback of another provider gets the
+same. To prevent that, set the fallback order on the **Models** screen, or add only one key.
+
+With Ollama, everything stays on your computer. Without a key, nothing is sent at all.
+
 ## Logs
 
 Lumi writes what it does to `logs/lumi.log` in your data folder, one entry per line. It keeps the
@@ -351,7 +426,7 @@ is 350 KB. It appears in under 1 second on a normal laptop. The limit is 2.5 sec
 |---|---|
 | `Ctrl+K` | Go to any screen, start a new task, note or event, or search |
 | `/` | Move to the search box |
-| `N` | New task, note, event, chat or reminder, on its screen |
+| `N` | New task, note, event, chat, reminder or model, on its screen |
 | Arrow keys in the calendar | Move by day or week. `Page Up` and `Page Down` move by month, `Enter` opens the day, and `Tab` goes to its events |
 | `?` | Show all shortcuts. The single keys can be turned off there |
 | `Esc` | Close the top window |
@@ -371,6 +446,7 @@ the page down. The development version always scores low. Measured with Lighthou
 | Connect | 99 / 100 | 100 | 100 | 100 |
 | Home | 98 to 100 / 100 | 100 | 100 | 100 |
 | Chat | 99 to 100 / 100 | 100 | 100 | 100 |
+| Models, and Usage & cost | 100 / 100 | 100 | 100 | 100 |
 | Jobs and Reminders | 100 / 100 | 100 | 100 | 100 |
 | Tasks | 95 to 100 / 100 | 100 | 100 | 100 |
 | Notes, with 10,000 notes | 96 to 100 / 100 | 100 | 100 | 100 |
@@ -385,8 +461,8 @@ the browser itself notes the refused request in its console. The targets are 85 
 accessibility and best practices.
 
 For a guided demonstration, follow the steps in the design notes of [M1](docs/m1/design.md#demonstration),
-[M2](docs/m2/design.md#demonstration), [M3](docs/m3/design.md#demonstration) and
-[M4](docs/m4/design.md#demonstration).
+[M2](docs/m2/design.md#demonstration), [M3](docs/m3/design.md#demonstration),
+[M4](docs/m4/design.md#demonstration) and [M5](docs/m5/design.md#demonstration).
 
 See [docs/development.md](docs/development.md) for the folder structure and Git workflow.
 See [docs/shared-terms.md](docs/shared-terms.md) for what a task, event, note, conversation and message are.

@@ -9,6 +9,7 @@ import subprocess
 import sys
 import webbrowser
 from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path
 from types import FrameType
 from urllib.parse import urlencode, urlsplit
@@ -27,14 +28,13 @@ from app.core.observability import (
     recorder,
     total_cost,
 )
+from app.core.providers import ANY_KEY, KeyRing
 from app.core.redaction import Redactor, find_secrets
 from app.core.sessions import SessionSigner
 from app.core.settings import (
-    LLM_KEY_VARIABLES,
     TOKEN_VARIABLE,
     Settings,
     SettingsStore,
-    has_llm_key,
     load_api_token,
     load_environment,
     lumi_home,
@@ -55,14 +55,17 @@ def setup(home: Path, data_folder: str | None) -> None:
     """Create the .env file, the API token and the data folder. Safe to run again."""
     home.mkdir(parents=True, exist_ok=True)
     env_file = home / ".env"
+    existing = env_file.read_text(encoding="utf-8-sig") if env_file.exists() else ""
+    missing = ""
     if TOKEN_VARIABLE not in load_environment(home):
-        existing = env_file.read_text(encoding="utf-8-sig") if env_file.exists() else ""
+        missing += f"{TOKEN_VARIABLE}={secrets.token_urlsafe(32)}\n"
+    if ANY_KEY not in existing:
+        missing += f"# A key of any provider, such as Claude, ChatGPT or Gemini:\n{ANY_KEY}=\n"
+    if missing:
         if existing and not existing.endswith("\n"):
             existing += "\n"
         env_file.touch(mode=0o600)
-        env_file.write_text(
-            f"{existing}{TOKEN_VARIABLE}={secrets.token_urlsafe(32)}\n", encoding="utf-8"
-        )
+        env_file.write_text(existing + missing, encoding="utf-8")
     store = SettingsStore(home, load_environment(home))
     if data_folder is not None:
         chosen = Path(data_folder).expanduser().absolute()
@@ -74,6 +77,7 @@ def setup(home: Path, data_folder: str | None) -> None:
     print(f"  Settings file: {store.file}")
     print(f"  Data folder:   {store.saved.data_folder}")
     print(f"  API token:     {TOKEN_VARIABLE} in {env_file}")
+    print(f"  LLM key:       put it behind {ANY_KEY}= in the same file")
 
 
 def run(home: Path, overrides: dict[str, str]) -> None:
@@ -91,16 +95,19 @@ def run(home: Path, overrides: dict[str, str]) -> None:
             step.add(changed=upgrade_database(settings.data_folder))
     store.listeners.append(lambda changed: set_log_level(changed.log_level))
     logger.info("Starting Lumi on http://%s:%d", HOST, settings.api_port)
-    llm_key_present = has_llm_key(environment)
-    if not llm_key_present:
+    keys = KeyRing(environment, home)
+    keys.listeners.append(lambda changed: redactor.add(find_secrets(changed)))
+    if problem := keys.problem():
+        logger.warning(problem)
+    elif not keys.ready():
         logger.warning(
             "The LLM key is missing, so a chat only searches your notes and tasks. "
-            "Add %s to %s and restart Lumi.",
-            " or ".join(LLM_KEY_VARIABLES),
+            "Put a key of any provider into the line %s in %s. Lumi notices it without a restart.",
+            ANY_KEY,
             home / ".env",
         )
     # Requests are recorded by Lumi itself, so the web server does not log them.
-    app = create_app(store, api_token, llm_key_present)
+    app = create_app(store, api_token, keys)
     config = uvicorn.Config(
         app,
         host=HOST,
@@ -109,7 +116,10 @@ def run(home: Path, overrides: dict[str, str]) -> None:
         access_log=False,
         timeout_graceful_shutdown=2,
     )
-    LumiServer(config).run()
+    # Ctrl+C is the usual way to stop Lumi. The server passes it on after it has stopped properly.
+    with suppress(KeyboardInterrupt):
+        LumiServer(config).run()
+    logger.info("Lumi has stopped")
 
 
 class LumiServer(uvicorn.Server):

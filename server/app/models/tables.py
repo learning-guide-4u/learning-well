@@ -151,6 +151,67 @@ class UploadRow(Base):
     updated_at: Mapped[str]
 
 
+class ModelRow(Base):
+    """A language model that the user added, or whose price or state the user changed."""
+
+    __tablename__ = "models"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    input_price: Mapped[int]
+    """In millionths of a dollar for a million tokens, like the other two."""
+    output_price: Mapped[int]
+    cached_price: Mapped[int | None]
+    context: Mapped[int]
+    is_on: Mapped[bool]
+
+
+class ModelCallRow(Base):
+    """One try to get an answer from a model, also if it failed. It stays when its chat is gone."""
+
+    __tablename__ = "model_calls"
+    __table_args__ = (Index("model_calls_by_time", "started_at"),)
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    request_id: Mapped[str] = mapped_column(index=True)
+    """The same for all tries to get one answer."""
+    reply_id: Mapped[str | None] = mapped_column(index=True)
+    """The message in the chat for which it was made."""
+    purpose: Mapped[str]
+    assistant: Mapped[str]
+    instructions: Mapped[str]
+    """A short code for the wording of the instructions. New wording gets a new code."""
+    model: Mapped[str]
+    result: Mapped[str]
+    """Such as ok or timeout."""
+    detail: Mapped[str]
+    started_at: Mapped[str]
+    ms: Mapped[int]
+    messages: Mapped[int]
+    """How many messages were sent along. A long chat makes each answer cost more."""
+    input_tokens: Mapped[int]
+    cached_tokens: Mapped[int]
+    output_tokens: Mapped[int]
+    is_estimate: Mapped[bool]
+    """The provider did not say how many tokens it used, so Lumi has worked it out roughly."""
+    cost: Mapped[int]
+    """In millionths of a millionth of a dollar. A later change of the price does not change it."""
+
+
+class ModelTextRow(Base):
+    """What was sent and what came back. It goes with its chat, or when it is old."""
+
+    __tablename__ = "model_texts"
+
+    call_id: Mapped[str] = mapped_column(
+        ForeignKey("model_calls.id", ondelete="CASCADE"), primary_key=True
+    )
+    conversation_id: Mapped[str | None] = mapped_column(
+        ForeignKey("records.id", ondelete="CASCADE"), index=True
+    )
+    content: Mapped[bytes]
+    """Compressed JSON, because each answer in a chat sends the earlier messages again."""
+
+
 class VersionRow(Base):
     """A full copy of one version of a record, including the current one."""
 

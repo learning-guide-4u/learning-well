@@ -14,6 +14,12 @@ export interface RequestOptions {
   timeoutMs?: number;
 }
 
+interface LineOptions extends Omit<RequestOptions, 'timeoutMs'> {
+  signal: AbortSignal;
+  quietMs: number;
+  onLine: (line: unknown) => void;
+}
+
 /** Where to send a call. Only signing in has no token yet. */
 export interface Target {
   address: string;
@@ -42,13 +48,9 @@ export function request<T>(target: Target, path: `/${string}`, options: RequestO
 export function readLines(
   target: Target,
   path: `/${string}`,
-  {
-    signal,
-    quietMs,
-    onLine,
-  }: { signal: AbortSignal; quietMs: number; onLine: (line: unknown) => void },
+  { quietMs, onLine, ...options }: LineOptions,
 ): Promise<Result<void>> {
-  return send(target, path, { signal, timeoutMs: quietMs }, async (response, stillAlive) => {
+  return send(target, path, { ...options, timeoutMs: quietMs }, async (response, stillAlive) => {
     if (!response.ok || !response.body) {
       const answer = parseJson(await response.text());
       return { failure: explainAnswer(response.status, answer, shortAddress(target.address)) };

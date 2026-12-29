@@ -7,6 +7,8 @@ interface AppShellProps {
   navigation: NavItem[][];
   search: ReactNode;
   status: ReactNode;
+  /** What Lumi has cost today. */
+  cost: ReactNode;
   /** Only the most serious problem. */
   banner: ReactNode;
   /** False while it is not yet known whether there is a banner. */
@@ -16,7 +18,7 @@ interface AppShellProps {
 
 /** The frame around every screen: left rail, top bar, one banner and the content. */
 export function AppShell(props: AppShellProps) {
-  const { title, navigation, search, status, banner, isReady, children } = props;
+  const { title, navigation, search, status, cost, banner, isReady, children } = props;
   return (
     <div className={styles.shell}>
       <title>{`${title} · Lumi`}</title>
@@ -29,6 +31,7 @@ export function AppShell(props: AppShellProps) {
           <h1>{title}</h1>
           {search}
           {status}
+          {cost}
         </header>
         {banner}
         <main id="content" tabIndex={-1} className={styles.content} hidden={!isReady}>

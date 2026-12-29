@@ -11,7 +11,9 @@ from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
 from app.repositories.work import WorkStore
 from app.services.chat import ChatService
+from app.services.choices import Choices
 from app.services.files import FileService
+from app.services.gateway import Gateway
 from app.services.jobs import JobRunner
 from app.services.uploads import UploadService
 
@@ -98,3 +100,19 @@ def get_chat(request: Request) -> ChatService:
 
 
 Chat = Annotated[ChatService, Depends(get_chat)]
+
+
+def get_models(request: Request) -> Gateway:
+    gateway: Gateway = request.app.state.gateway
+    return gateway
+
+
+Models = Annotated[Gateway, Depends(get_models)]
+
+
+def get_choices(request: Request) -> Choices:
+    choices: Choices = request.app.state.choices
+    return choices
+
+
+ModelChoices = Annotated[Choices, Depends(get_choices)]

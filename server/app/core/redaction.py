@@ -11,7 +11,7 @@ _SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSWORD")
 # When in doubt we hide. An order number that looks like a card number is hidden too.
 _PATTERNS = [
     # Known key formats, and signed tokens
-    re.compile(r"\b(?:sk-|ghp_|github_pat_|AIza|xox[abp]-)[\w-]{8,}"),
+    re.compile(r"\b(?:sk-|gsk_|xai-|ghp_|github_pat_|AIza|xox[abp]-)[\w-]{8,}"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\beyJ[\w-]+\.[\w-]+\.[\w-]+"),
     # "Bearer abc", "password: abc", "cvv 123"
@@ -47,8 +47,13 @@ class Redactor:
     """Replaces known secrets, and anything that looks sensitive, with [hidden]."""
 
     def __init__(self, secrets: Iterable[str] = ()) -> None:
+        self._secrets: list[str] = []
+        self.add(secrets)
+
+    def add(self, secrets: Iterable[str]) -> None:
+        """Hide these too, such as a key that was added while Lumi runs."""
         long_enough = {secret for secret in secrets if len(secret) >= MIN_SECRET_LENGTH}
-        self._secrets = sorted(long_enough, key=len, reverse=True)
+        self._secrets = sorted({*self._secrets, *long_enough}, key=len, reverse=True)
 
     def redact(self, text: str) -> str:
         for secret in self._secrets:

@@ -127,14 +127,16 @@ def _mark_clashes(items: list[Item]) -> None:
         open_items.append(number)
 
 
-async def create_event(store: RecordStore, event: Event, save_id: str, preview: bool) -> Outcome:
+async def create_event(
+    store: RecordStore, event: Event, save_id: str, preview: bool, author: Role = Role.USER
+) -> Outcome:
     if lost := orphans(event):
         raise RecordError(
             f"The event is not on {lost[0].day}, so there can be no exception for that day.",
             {"exceptions": "Each exception needs a day on which the event takes place"},
         )
     if not preview:
-        saved = await store.create(event, Role.USER, save_id)
+        saved = await store.create(event, author, save_id)
         assert isinstance(saved, Event)
         event = saved
     first = local_day(event.start)
@@ -151,6 +153,7 @@ async def change_event(
     changes: Mapping[str, Any],
     save_id: UUID,
     preview: bool,
+    author: Role = Role.USER,
 ) -> Outcome:
     """Change, delete or bring back to normal one time of an event, or several.
 
@@ -217,7 +220,7 @@ async def change_event(
     else:
         remark = f"Split on {day}" if scope == "following" and day != first_day else None
         saved, second = await store.rewrite(
-            event_id, base_version, work, Role.USER, str(save_id), remark
+            event_id, base_version, work, author, str(save_id), remark
         )
     assert isinstance(saved, Event) and (second is None or isinstance(second, Event))
     outcome.event, outcome.new_event = saved, second

@@ -7,12 +7,12 @@ What the main words in Lumi mean. The code is in `server/app/core/records.py`.
 | Task | Something to do | title, status, priority, due, project (its id), notes |
 | Event | Something in the calendar | title, start, end, location, attendees, project (its id), notes, repeat, exceptions |
 | Note | Text to keep | title, text, tags, pinned |
-| Conversation | A chat | title, whether learning is paused |
-| Message | One thing said in a conversation | conversation, role (user or assistant), text, state (complete, stopped or incomplete) |
+| Conversation | A chat | title, whether learning is paused, a short version of its older messages |
+| Message | One thing said in a conversation | conversation, role (user or assistant), text, state (complete, stopped or incomplete), which assistant wrote it, what it did, and what went wrong |
 | Reminder | Something to say at the right time | title, what (reminder or briefing), start, repeat, missed (late, merge or drop), whether it is on |
 | Project | A name that groups tasks and events | title |
 | Workflow | A routine that the user defines | title, steps |
-| Memory | A fact that Lumi remembers about the user | text, the record it came from |
+| Memory | A fact that Lumi remembers about the user | text, the record it came from, the one assistant it is for |
 
 Every record also has an `id`, a `version`, and the times it was created and updated, in UTC.
 
@@ -57,6 +57,16 @@ These words have one meaning in the code, on the screens and in the API.
   up, on the dead list), `cancelled`, or `dropped` (missed, and the rule says to leave it).
 - **An upload** is a file on its way into Lumi: `uploading`, `sent` or `blocked`. After it is sent, a job
   imports it.
+
+## Language models
+
+- **A provider** is a company, or a program on this computer, that offers models. **A model** is named with its
+  provider, such as `anthropic/claude-opus-5-6`.
+- **A token** is about three quarters of a word. Providers charge for the tokens that they read and write.
+- **The gateway** is the one place that asks models. **An assistant** is a set of instructions and tools. It works
+  with every model.
+- **A try** is one question to one model. It has a result and a cost, also if it failed. **A fallback** is a
+  model that is asked when the one before it has failed.
 
 ## Allowed folders
 

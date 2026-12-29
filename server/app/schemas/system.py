@@ -12,6 +12,8 @@ type SettingValue = int | str | list[str]
 class StatusResponse(BaseModel):
     version: str
     llm_key_present: bool
+    llm_key_problem: str
+    """What to do before the key can be used, in words for the user. Never the key itself."""
     settings_problem: str | None
     waiting_for_restart: list[str]
 

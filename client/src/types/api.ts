@@ -3,6 +3,8 @@
 export interface Status {
   version: string;
   llm_key_present: boolean;
+  /** What to do before the key can be used, or nothing. */
+  llm_key_problem: string;
   settings_problem: string | null;
   waiting_for_restart: string[];
 }

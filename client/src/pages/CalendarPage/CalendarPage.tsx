@@ -61,7 +61,10 @@ export default function CalendarPage() {
   );
   const { items = [], events = [] } = currentData ?? {};
   const eventOf = new Map(events.map((event) => [event.id, event]));
-  const openItem = items.find((item) => item.event_id === openId && item.day === at);
+  const openItem =
+    items.find((item) => item.event_id === openId && item.day === at) ??
+    // A link from a chat names the day it is shown on, which differs if one time was moved.
+    items.find((item) => item.event_id === openId && at === day);
   const openEvent = openItem && eventOf.get(openItem.event_id);
   const base = openItem && openEvent ? { item: openItem, event: openEvent } : null;
   const isNew = openId === 'new';

@@ -12,8 +12,8 @@
 | `schemas` | Request and response shapes |
 | `services` | Application rules |
 
-Calls go one way: `api` to `services` to `repositories` to `models`. Folders for the LLM
-gateway, agents, knowledge, safety and workflows are added in the milestone that needs them.
+Calls go one way: `api` to `services` to `repositories` to `models`. The parts for knowledge, safety and
+workflows are added in the milestone that needs them.
 
 ### Changing the database
 
@@ -21,10 +21,25 @@ The kinds of records are defined in `core/records.py`, and all of them share one
 new kind therefore needs no change to the database (see [shared terms](shared-terms.md)).
 
 To change the structure itself, change `models/tables.py` and add the next file in `migrations`, such as
-`step_0008_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
+`step_0009_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
 runs the missing steps. A test checks that the steps and the tables agree. With the first step after a
 release, set `PREVIOUS_RELEASE` in `core/database.py` to the last step of that release, because
 `undo-upgrade` goes back to it.
+
+### Working with language models
+
+Every call to a model goes through `services/gateway.py`. Never use the library of a provider anywhere else, or
+the call has no fallback and no cost.
+
+- **A provider:** add a line to `PROVIDERS` in `core/providers.py`: its name, its address, the name of its key, and
+  its language, `openai` or `anthropic`. If its keys have a form that no other company uses, add that to `KEY_FORMS`.
+- **A model:** add a line to `MODELS` with its price, and change `PRICES_CHECKED` after you have checked them all.
+- **A tool for an assistant:** write a method in `Toolbox` in `services/assistants.py` and add it to the
+  assistants in `tools`. The model reads its description, so say when to use it. Change data only through the
+  existing services, and use `_save_id`, so that a retry does nothing twice.
+- **The instructions:** change `COMMON` or `INSTRUCTIONS` in the same file. The code that is saved with every
+  call changes by itself.
+- **Tests** use the invented models in `tests/fake_models.py`. A test must never call a real one.
 
 ### Adding a kind of job
 
@@ -86,7 +101,9 @@ data through props. Only pages connect to the API or the store.
 ### Rules
 
 - **Backend calls:** only `api/request.ts` sends requests. Add new calls to `api/lumiApi.ts`,
-  or to `api/workApi.ts` for chats, jobs, reminders and uploads.
+  to `api/workApi.ts` for chats, jobs, reminders and uploads, or to `api/modelsApi.ts` for models and costs.
+- **Text from a model:** show it only with `SafeMarkdown`, never as HTML.
+- **Money:** show the amounts that the server sends, with `utils/money.ts`. Never add them up in the client.
 - **Session:** read it only through `api/session.ts`. Never put it, or the API token, in the store, an
   address or a log.
 - **Checks of input:** import `z` from `utils/schema.ts`, not from `zod`. It is smaller, and it follows

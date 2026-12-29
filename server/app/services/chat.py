@@ -8,33 +8,76 @@ window was closed, and the reply ends.
 import asyncio
 import logging
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from time import monotonic
 from typing import Literal, Protocol
 from uuid import UUID, uuid5, uuid7
 
 from app.core.errors import LumiError
 from app.core.observability import recorder
-from app.core.records import Conversation, Message, Note, Role, Task
+from app.core.records import Action, Assistant, Conversation, Message, Note, Role, Task
+from app.core.settings import SettingsStore
 from app.repositories.records import NotFoundError, Query, RecordStore, Sort
 
 CHAT_IDS = UUID("b0a5a9b6-2f55-4f0e-8a55-5f1d8d9c6e21")
 WAIT_FOR_READER_SECONDS = 10.0
 SAVE_EVERY_SECONDS = 5.0
-LONGEST_SILENCE_SECONDS = 60.0
 
 logger = logging.getLogger(__name__)
 
 type End = Literal["complete", "stopped", "incomplete"]
 
 
-class ReplySource(Protocol):
-    """Where the words of a reply come from. M5 adds one that asks a language model."""
+@dataclass(frozen=True)
+class Turn:
+    """What a reply is made for."""
 
-    def write(self, messages: list[Message], so_far: str) -> AsyncIterator[str]:
-        """Yield the reply to the last message. `so_far` is there already and must go on."""
+    question: str
+    reply: Message
+    assistant: Assistant
+    zone: str
+    memory_tokens: int
+    so_far: str = ""
+    """What is there already, if the reply goes on after a break."""
+    actions: tuple[Action, ...] = ()
+    act: Callable[[Action], None] = lambda _: None
+    """Tells the chat at once what was done, so that it is known even if the reply is stopped."""
+
+
+@dataclass(frozen=True)
+class Update:
+    """Something new in a reply. Most of the time that is a few more words."""
+
+    text: str = ""
+    cut_to: int | None = None
+    """Only so many characters of the text still count. The rest was from a model that failed."""
+    note: str = ""
+    """What is going on, such as that another model is asked. It is shown until words arrive."""
+
+
+@dataclass(frozen=True)
+class Line:
+    """What a reader gets. `at` is the length of the whole text with this piece."""
+
+    at: int
+    text: str
+    end: End | None
+    round: int
+    """It goes up when the text starts again. A reader then forgets what it has."""
+    actions: list[Action] = field(default_factory=list)
+    note: str = ""
+    problem: str = ""
+
+
+class ReplySource(Protocol):
+    """Where the words of a reply come from."""
+
+    def write(self, turn: Turn) -> AsyncIterator[Update]:
+        """Yield the reply bit by bit. A LumiError ends it, and its message is shown."""
 
 
 class LocalHelper:
@@ -45,12 +88,12 @@ class LocalHelper:
     def __init__(self, records: RecordStore) -> None:
         self._records = records
 
-    async def write(self, messages: list[Message], so_far: str) -> AsyncIterator[str]:
-        text = await self._text(messages[-1].text)
+    async def write(self, turn: Turn) -> AsyncIterator[Update]:
+        text = await self._text(turn.question)
         # If the notes have changed since then, the rest starts with a new paragraph.
-        rest = text[len(so_far) :] if text.startswith(so_far) else f"\n\n{text}"
+        rest = text[len(turn.so_far) :] if text.startswith(turn.so_far) else f"\n\n{text}"
         for piece in re.findall(r"\s*\S+|\s+$", rest):
-            yield piece
+            yield Update(piece)
             await asyncio.sleep(self.PAUSE_SECONDS)
 
     async def _text(self, question: str) -> str:
@@ -79,9 +122,14 @@ class LocalHelper:
 class _Reply:
     """A reply that is being written now."""
 
-    def __init__(self, message: Message, text: str) -> None:
+    def __init__(self, message: Message, text: str, zone: str) -> None:
         self.message = message
         self.text = text
+        self.zone = zone
+        self.actions = message.actions
+        self.round = 0
+        self.note = ""
+        self.problem = ""
         self.end: End | None = None
         self.is_stopped = False
         self.readers = 0
@@ -100,8 +148,9 @@ class _Reply:
 
 
 class ChatService:
-    def __init__(self, records: RecordStore, source: ReplySource) -> None:
+    def __init__(self, records: RecordStore, settings: SettingsStore, source: ReplySource) -> None:
         self._records = records
+        self._settings = settings
         self.source = source
         self._live: dict[UUID, _Reply] = {}
 
@@ -109,7 +158,12 @@ class ChatService:
         return reply_id in self._live
 
     async def send(
-        self, text: str, conversation_id: UUID | None, save_id: UUID
+        self,
+        text: str,
+        conversation_id: UUID | None,
+        save_id: UUID,
+        assistant: Assistant = "personal",
+        zone: str = "UTC",
     ) -> tuple[Message, Message]:
         """Save what the user wrote, and start the reply. Repeating it changes nothing."""
         now = datetime.now(UTC)
@@ -134,6 +188,7 @@ class ChatService:
             role=Role.ASSISTANT,
             text="",
             state="incomplete",  # Until its last word is saved, also if Lumi crashes.
+            assistant=assistant,
             created_at=now + timedelta(microseconds=1),
         )
         said_now = await self._records.create(said, Role.USER, str(save_id))
@@ -142,10 +197,10 @@ class ChatService:
         current = await self._records.get(reply.id)
         assert isinstance(current, Message)
         if current.version == 1 and not self.is_live(reply.id):
-            self._start(current, "")
+            self._start(current, "", zone)
         return said_now, current
 
-    async def go_on(self, reply_id: UUID, from_start: bool) -> Message:
+    async def go_on(self, reply_id: UUID, from_start: bool, zone: str = "UTC") -> Message:
         """Finish a reply that was cut off, or write it again from the start."""
         reply = await self._records.get(reply_id)
         if not isinstance(reply, Message) or reply.role is not Role.ASSISTANT:
@@ -156,7 +211,7 @@ class ChatService:
             [last] = await self._records.messages(reply.conversation_id, 1)
             if last.id != reply_id:
                 raise LumiError("The chat has gone on since. Ask again instead.")
-            self._start(reply, "" if from_start else reply.text)
+            self._start(reply, "" if from_start else reply.text, zone)
         return reply
 
     async def stop(self, reply_id: UUID) -> Message:
@@ -170,24 +225,35 @@ class ChatService:
         assert isinstance(reply, Message)
         return reply
 
-    async def read(self, reply_id: UUID, start: int) -> AsyncIterator[tuple[int, str, End | None]]:
-        """Yield each new piece, the length of the whole text with it, and at last how it ended.
+    async def read(self, reply_id: UUID, start: int, round: int = 0) -> AsyncIterator[Line]:
+        """Yield each new piece, and at last how the reply ended.
 
-        `start` is how much the reader has already. Only Lumi counts, because a browser counts an
-        emoji as two characters.
+        `start` is how much the reader has already, from which round. Only Lumi counts, because a
+        browser counts an emoji as two characters.
         """
         live = self._live.get(reply_id)
         if live is None:
             saved = await self._records.get(reply_id)
             if not isinstance(saved, Message):
                 raise NotFoundError("This reply does not exist.")
-            yield len(saved.text), saved.text[start:], saved.state
+            # Nobody knows any more if the text started again since, so it is sent as a whole.
+            yield Line(
+                len(saved.text),
+                saved.text,
+                saved.state,
+                round + 1,
+                [*saved.actions],
+                problem=saved.problem,
+            )
             return
         live.readers += 1
         try:
             while True:
                 news, end, text = live.news, live.end, live.text
-                yield len(text), text[start:], end
+                if live.round != round:
+                    start, round = 0, live.round
+                actions = [*live.actions]
+                yield Line(len(text), text[start:], end, round, actions, live.note, live.problem)
                 start = max(start, len(text))
                 if end:
                     return
@@ -204,8 +270,8 @@ class ChatService:
             task.cancel()
         return tasks
 
-    def _start(self, message: Message, text: str) -> None:
-        live = _Reply(message, text)
+    def _start(self, message: Message, text: str, zone: str) -> None:
+        live = _Reply(message, text, zone)
         self._live[message.id] = live
         live.task = asyncio.create_task(self._write(live))
         live.task.add_done_callback(lambda _: self._end(live))
@@ -223,7 +289,11 @@ class ChatService:
                     end = "complete"
             except asyncio.CancelledError:
                 end = "stopped" if live.is_stopped else "incomplete"
+            except LumiError as error:
+                live.problem = str(error)
+                logger.warning("A reply could not be finished. %s", error)
             except Exception:
+                live.problem = "Something went wrong in Lumi. The log has the details."
                 logger.exception("A reply could not be finished")
             run.add(characters=len(live.text), result=end)
             try:
@@ -234,29 +304,68 @@ class ChatService:
 
     async def _follow_source(self, live: _Reply) -> bool:
         """Collect the pieces. Return False if nobody reads them any more."""
-        messages = await self._records.messages(live.message.conversation_id, 50)
-        before = [message for message in messages if message.id != live.message.id]
-        pieces = self.source.write(before, live.text)
-        saved_at = monotonic()
-        while True:
-            try:
-                async with asyncio.timeout(LONGEST_SILENCE_SECONDS):
-                    piece = await anext(pieces)
-            except StopAsyncIteration:
-                return True
-            live.text += piece
-            live.tell()
-            if live.is_alone:
-                return False
-            if monotonic() - saved_at > SAVE_EVERY_SECONDS:
-                await self._save(live, "incomplete")
-                saved_at = monotonic()
+        question, _ = await self._records.messages(live.message.conversation_id, 2)
+        turn = Turn(
+            question.text,
+            live.message,
+            live.message.assistant or "personal",
+            live.zone,
+            self._settings.current.chat_memory_tokens,
+            live.text,
+            live.actions,
+            partial(self._act, live),
+        )
+        updates = self.source.write(turn)
+        next_update = asyncio.ensure_future(anext(updates, None))
+        saved_at, saved_actions = monotonic(), len(live.actions)
+        try:
+            while True:
+                # A model can think for a while. Meanwhile the reader may have gone.
+                await asyncio.wait([next_update], timeout=1)
+                if live.is_alone:
+                    return False
+                if not next_update.done():
+                    continue
+                update = next_update.result()
+                if update is None:
+                    return True
+                self._apply(live, update)
+                next_update = asyncio.ensure_future(anext(updates, None))
+                is_new = len(live.actions) > saved_actions
+                if is_new or monotonic() - saved_at > SAVE_EVERY_SECONDS:
+                    await self._save(live, "incomplete")
+                    saved_at, saved_actions = monotonic(), len(live.actions)
+        finally:
+            # A step that is changing something now comes to its end before the reply does.
+            next_update.cancel()
+            with suppress(BaseException):
+                await next_update
+
+    @staticmethod
+    def _apply(live: _Reply, update: Update) -> None:
+        if update.cut_to is not None:
+            live.text = live.text[: update.cut_to]
+            live.round += 1
+        live.text += update.text
+        if update.text or update.note:
+            live.note = update.note
+        live.tell()
+
+    @staticmethod
+    def _act(live: _Reply, action: Action) -> None:
+        live.actions = (*live.actions, action)
+        live.tell()
 
     async def _save(self, live: _Reply, state: End) -> None:
         saved = await self._records.update(
             live.message.id,
             live.message.version,
-            {"text": live.text, "state": state},
+            {
+                "text": live.text,
+                "state": state,
+                "actions": live.actions,
+                "problem": live.problem,
+            },
             Role.ASSISTANT,
             str(uuid7()),
         )

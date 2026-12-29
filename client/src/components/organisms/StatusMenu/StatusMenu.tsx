@@ -56,7 +56,8 @@ export function StatusMenu(props: StatusMenuProps) {
         onClick={() => setIsOpen(!isOpen)}
       >
         <Pill tone={tone} dot>
-          {address ? `${label} · ${address}` : label}
+          {label}
+          {address && <span className={styles.address}> · {address}</span>}
         </Pill>
       </button>
       {isOpen && (

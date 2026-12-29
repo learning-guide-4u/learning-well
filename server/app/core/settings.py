@@ -24,8 +24,23 @@ MIN_TOKEN_LENGTH = 16
 # These are used to build long-lived parts of the app, so a new value needs a restart.
 RESTART_SETTINGS = frozenset({"api_port", "data_folder", "allowed_origins"})
 
-# M5 decides which providers Lumi supports. Until then, it only checks that a key is present.
-LLM_KEY_VARIABLES = ("ANTHROPIC_API_KEY", "GOOGLE_API_KEY", "OPENAI_API_KEY")
+# A new model is tried before it is used, so only the Models screen changes these.
+MODEL_SETTINGS = frozenset({"default_model", "fallback_models"})
+AUTOMATIC = "auto"
+
+type Failure = Literal[
+    "timeout",
+    "network",
+    "rate_limit",
+    "provider_error",
+    "bad_answer",
+    "no_credit",
+    "bad_key",
+    "model_missing",
+    "too_long",
+    "rejected",
+    "refused",
+]
 
 _LOCAL_ORIGIN = re.compile(r"https?://(?:127\.0\.0\.1|localhost)(?::\d{1,5})?")
 
@@ -45,6 +60,34 @@ class Settings(BaseModel):
     max_parallel_jobs: int = Field(default=2, ge=1, le=16)
     paused_jobs: tuple[Literal["import", "briefing"], ...] = ()
     """The kinds of jobs that do not start for now. The jobs screen changes this."""
+    default_model: str = AUTOMATIC
+    """Such as anthropic/claude-opus-5-6. With "auto", Lumi takes one for which there is a key."""
+    fallback_models: tuple[str, ...] = (AUTOMATIC,)
+    """Which models are asked, and in what order, if the default one fails. None: an empty list."""
+    fallback_on: tuple[Failure, ...] = (
+        "timeout",
+        "network",
+        "rate_limit",
+        "provider_error",
+        "bad_answer",
+        "no_credit",
+        "bad_key",
+        "model_missing",
+        "too_long",
+        "rejected",
+        "refused",
+    )
+    """The failures after which another model is asked."""
+    model_tries: int = Field(default=2, ge=1, le=5)
+    """How often one model is asked, if the failure can go away by itself."""
+    model_wait_seconds: int = Field(default=1, ge=0, le=60)
+    """The wait before the second try. It doubles with each further one."""
+    model_timeout_seconds: int = Field(default=60, ge=5, le=600)
+    """How long a model may be silent."""
+    chat_memory_tokens: int = Field(default=20_000, ge=2_000, le=200_000)
+    """When the messages of a chat are longer than this, the older ones are summed up."""
+    monthly_budget_usd: int = Field(default=0, ge=0, le=100_000)
+    """Shown beside the costs of the month. 0 means that there is none."""
     allowed_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
 
     @field_validator("log_level", mode="before")
@@ -128,10 +171,6 @@ def load_api_token(environment: Mapping[str, str]) -> SecretStr:
         message = f"{TOKEN_VARIABLE} is too short. Use at least {MIN_TOKEN_LENGTH} characters."
         raise SettingsError([Problem("api_token", message)])
     return SecretStr(token)
-
-
-def has_llm_key(environment: Mapping[str, str]) -> bool:
-    return any(environment.get(name) for name in LLM_KEY_VARIABLES)
 
 
 class SettingsStore:

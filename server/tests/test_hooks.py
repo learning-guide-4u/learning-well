@@ -16,6 +16,7 @@ from pydantic import SecretStr
 
 from app import cli
 from app.core.database import upgrade_database
+from app.core.providers import KeyRing
 from app.core.settings import SettingsStore
 from app.main import create_app
 from app.services import hooks as hook_service
@@ -154,7 +155,7 @@ def test_a_change_made_while_lumi_stops_is_told_after_the_next_start(
     assert time.perf_counter() - began < 10  # Lumi does not wait for it.
 
     script.write_text(LISTENER, encoding="utf-8")
-    again = create_app(store, SecretStr(TOKEN), llm_key_present=False)
+    again = create_app(store, SecretStr(TOKEN), KeyRing({}))
     with LocalClient(again, headers=sign_in(again)) as client:
         [message] = finished(client, 1)
     assert (message["status"], len(heard(script))) == ("done", 1)

@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from app.core import sessions
+from app.core.providers import KeyRing
 from app.core.sessions import (
     LINK_LENGTH,
     LONGEST_SESSION,
@@ -46,7 +47,7 @@ def client(store: SettingsStore) -> TestClient:
 
 
 def make_app(store: SettingsStore, api_token: str) -> FastAPI:
-    return create_app(store, SecretStr(api_token), llm_key_present=False)
+    return create_app(store, SecretStr(api_token), KeyRing({}))
 
 
 def bearer(token: str) -> dict[str, str]:

@@ -117,7 +117,17 @@ const refreshRecords = (_: unknown, error: unknown) =>
 export const lumiApi = createApi({
   reducerPath: 'lumiApi',
   baseQuery,
-  tagTypes: ['Status', 'Settings', 'Records', 'Record', 'Files', 'Work', 'Messages'],
+  tagTypes: [
+    'Status',
+    'Settings',
+    'Records',
+    'Record',
+    'Files',
+    'Work',
+    'Messages',
+    'Models',
+    'Usage',
+  ],
   endpoints: (build) => ({
     /** Cheap and not recorded by the backend, so it can be called often. */
     getHealth: build.query<{ status: string }, void>({
@@ -129,9 +139,11 @@ export const lumiApi = createApi({
     }),
     getSettings: build.query<Setting[], void>({
       query: () => ({ path: '/api/v1/settings' }),
-      // The jobs screen has its own button to pause jobs.
+      // The jobs screen changes the first of these, and the models screen the others.
       transformResponse: (response: SettingsResponse) =>
-        response.settings.filter(({ name }) => name !== 'paused_jobs'),
+        response.settings.filter(
+          ({ name }) => !['paused_jobs', 'default_model', 'fallback_models'].includes(name),
+        ),
       providesTags: ['Settings'],
     }),
     updateSettings: build.mutation<Setting[], SettingsChanges>({

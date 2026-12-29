@@ -1,5 +1,6 @@
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useGetReplyCallsQuery } from '@/api/modelsApi';
 import {
   useContinueReplyMutation,
   useGetChatsQuery,
@@ -11,20 +12,26 @@ import inbox from '@/assets/illustrations/ill-empty-inbox.svg';
 import errorImage from '@/assets/illustrations/ill-error.svg';
 import { Button } from '@/components/atoms/Button/Button';
 import { Icon } from '@/components/atoms/Icon/Icon';
+import { Pill } from '@/components/atoms/Pill/Pill';
 import { ListNotice, ListSkeleton, ListState } from '@/components/molecules/ListState/ListState';
 import { Notice } from '@/components/molecules/Notice/Notice';
+import { SegmentedControl } from '@/components/molecules/SegmentedControl/SegmentedControl';
+import { CallList } from '@/components/organisms/CallList/CallList';
 import { ChatThread, Reply, UserMessage } from '@/components/organisms/ChatThread/ChatThread';
 import { useToast } from '@/components/organisms/Toaster/Toaster';
 import { useNow } from '@/hooks/useBrowser';
 import { useTrash } from '@/hooks/useRecords';
 import { useReply } from '@/hooks/useReply';
+import { CallTextDialog } from '@/pages/UsagePage/CallTextDialog';
 import { useSkeleton } from '@/hooks/useSkeleton';
 import { addFiles } from '@/hooks/useUploads';
 import { selectConnectionStatus } from '@/store/connectionSlice';
 import { useAppSelector } from '@/store/store';
 import type { Failure } from '@/types/failure';
-import type { Message } from '@/types/work';
+import type { ModelCall } from '@/types/models';
+import type { Assistant, Message, ReplyCost } from '@/types/work';
 import { clearDraft, loadDraft, saveDraft } from '@/utils/draft';
+import { modelName, showCount, showUsd } from '@/utils/money';
 import { saveWithRetry, toFailure } from '@/utils/saveWithRetry';
 import { whenOf } from '@/utils/work';
 import styles from './ChatPage.module.scss';
@@ -33,11 +40,20 @@ const PAGE = 30;
 const MOST_CHATS = 100;
 const LONGEST = 100_000;
 
+const ASSISTANTS: Record<Assistant, string> = {
+  general: 'Questions, ideas and texts. It can look at your data, but changes nothing.',
+  personal: 'Your whole day: calendar, tasks and notes. It knows your habits.',
+  calendar: 'Finds, adds, moves and cancels events.',
+  tasks: 'Finds, adds, changes and finishes tasks.',
+};
+const ASSISTANT_NAMES = Object.keys(ASSISTANTS) as Assistant[];
+
 /** A message that is on its way. The save id makes sure that it is never sent twice. */
 interface Outgoing {
   saveId: string;
   chatId: string | null;
   text: string;
+  assistant: Assistant;
   failure: Failure | null;
 }
 
@@ -52,6 +68,9 @@ export default function ChatPage() {
   const [stopReply, { isLoading: isStopping }] = useStopReplyMutation();
   const toast = useToast();
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
+  const [choice, setChoice] = useState<{ chatId: string | null; assistant: Assistant }>();
+  const latest = data?.messages.findLast((message) => message.assistant)?.assistant;
+  const assistant = (choice?.chatId === chatId && choice.assistant) || latest || 'personal';
 
   async function send(message: Outgoing) {
     setOutgoing({ ...message, failure: null });
@@ -90,8 +109,11 @@ export default function ChatPage() {
         ) : (
           <div className={styles.welcome}>
             <img src={inbox} alt="" width={200} height={150} />
-            <h2>What can I look up for you?</h2>
-            <p>Lumi answers from your own notes and tasks. Everything stays on this computer.</p>
+            <h2>What can I do for you?</h2>
+            <p>
+              Ask about your day, or say what to add, move or finish. Your data stays on this
+              computer. Only what a question needs goes to the language model you chose.
+            </p>
           </div>
         )}
         {pending?.failure && (
@@ -104,12 +126,25 @@ export default function ChatPage() {
         )}
         <Composer
           key={`write-${chatId}`}
+          assistant={
+            <div className={styles.assistant}>
+              <SegmentedControl
+                label="Assistant"
+                options={ASSISTANT_NAMES}
+                value={assistant}
+                onChange={(name) => setChoice({ chatId, assistant: name })}
+              />
+              <p role="status">{ASSISTANTS[assistant]}</p>
+            </div>
+          }
           draftName={`chat.${chatId ?? 'new'}`}
           mustFocus={Boolean(outgoing)}
           isBusy={Boolean(data?.writing) || Boolean(pending && !pending.failure)}
           isStopping={isStopping}
           onStop={data?.writing ? () => void stop(data.writing ?? '') : undefined}
-          onSend={(text) => void send({ saveId: crypto.randomUUID(), chatId, text, failure: null })}
+          onSend={(text) =>
+            void send({ saveId: crypto.randomUUID(), chatId, text, assistant, failure: null })
+          }
         />
       </div>
     </div>
@@ -186,7 +221,7 @@ function Messages({ chatId, pending }: { chatId: string; pending: Outgoing | nul
       </ListState>
     );
   }
-  const { messages, writing, has_more: hasMore } = data;
+  const { messages, writing, costs, has_more: hasMore } = data;
   return (
     <ChatThread label="Messages">
       {hasMore && messages[0] && <Earlier chatId={chatId} before={messages[0].id} />}
@@ -194,6 +229,7 @@ function Messages({ chatId, pending }: { chatId: string; pending: Outgoing | nul
         <OneMessage
           key={message.id}
           message={message}
+          cost={costs[message.id]}
           isWriting={message.id === writing}
           isLast={index === messages.length - 1 && !pending}
         />
@@ -225,7 +261,13 @@ function Earlier({ chatId, before }: { chatId: string; before: string }) {
     <>
       {data.has_more && first && <Earlier chatId={chatId} before={first.id} />}
       {data.messages.map((message) => (
-        <OneMessage key={message.id} message={message} isWriting={false} isLast={false} />
+        <OneMessage
+          key={message.id}
+          message={message}
+          cost={data.costs[message.id]}
+          isWriting={false}
+          isLast={false}
+        />
       ))}
     </>
   );
@@ -233,6 +275,7 @@ function Earlier({ chatId, before }: { chatId: string; before: string }) {
 
 interface OneMessageProps {
   message: Message;
+  cost: ReplyCost | undefined;
   isWriting: boolean;
   isLast: boolean;
 }
@@ -242,7 +285,7 @@ function OneMessage(props: OneMessageProps) {
   return role === 'user' ? <UserMessage text={text} /> : <LiveReply {...props} />;
 }
 
-function LiveReply({ message, isWriting, isLast }: OneMessageProps) {
+function LiveReply({ message, cost, isWriting, isLast }: OneMessageProps) {
   const reply = useReply(message, isWriting);
   const [continueReply] = useContinueReplyMutation();
   const toast = useToast();
@@ -250,6 +293,11 @@ function LiveReply({ message, isWriting, isLast }: OneMessageProps) {
     <Reply
       reply={reply}
       isLast={isLast}
+      footer={
+        reply.end && (
+          <About message={message} text={reply.text} cost={isWriting ? undefined : cost} />
+        )
+      }
       onContinue={async (fromStart) => {
         const result = await saveWithRetry(() => continueReply({ id: message.id, fromStart }));
         // A refusal means that the reply was finished in the meantime. Then it is only read.
@@ -261,12 +309,67 @@ function LiveReply({ message, isWriting, isLast }: OneMessageProps) {
   );
 }
 
+interface AboutProps {
+  message: Message;
+  text: string;
+  cost: ReplyCost | undefined;
+}
+
+/** The line below a reply: who wrote it, with which model, and what it cost. */
+function About({ message: { id, assistant }, text, cost }: AboutProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [openCall, setOpenCall] = useState<ModelCall | null>(null);
+  const { data: calls } = useGetReplyCallsQuery(id, { skip: !isOpen });
+  const toast = useToast();
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ text: 'Copied' });
+    } catch {
+      toast({ tone: 'error', text: 'The browser did not allow copying.' });
+    }
+  }
+
+  return (
+    <>
+      <div className={styles.about}>
+        {assistant && <span>{assistant === 'tasks' ? 'Task' : assistant} assistant</span>}
+        {cost && (
+          <span>
+            {modelName(cost.model)} · {showCount(cost.tokens)} tokens · {showUsd(cost.usd)}
+          </span>
+        )}
+        {cost && cost.failed_tries > 0 && (
+          <Pill tone="warning">
+            {cost.failed_tries} failed {cost.failed_tries === 1 ? 'try' : 'tries'}
+          </Pill>
+        )}
+        {text && (
+          <button type="button" onClick={() => void copy()}>
+            Copy
+          </button>
+        )}
+        {cost && (
+          <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
+            {isOpen ? 'Hide cost detail' : 'Show cost detail'}
+          </button>
+        )}
+      </div>
+      {isOpen && calls && <CallList calls={calls} usd={cost?.usd} onOpen={setOpenCall} />}
+      {openCall && <CallTextDialog call={openCall} onClose={() => setOpenCall(null)} />}
+    </>
+  );
+}
+
 const Pending = ({ message }: { message: Outgoing }) => (
   <UserMessage text={message.text} note={message.failure ? 'Not sent' : 'Sending…'} />
 );
 
 interface ComposerProps {
   draftName: string;
+  /** The choice of the assistant, above the text box. */
+  assistant: ReactNode;
   mustFocus: boolean;
   /** A reply is on its way. The user can type meanwhile, but not send. */
   isBusy: boolean;
@@ -275,7 +378,8 @@ interface ComposerProps {
   onSend: (text: string) => void;
 }
 
-function Composer({ draftName, mustFocus, isBusy, isStopping, onStop, onSend }: ComposerProps) {
+function Composer(props: ComposerProps) {
+  const { draftName, assistant, mustFocus, isBusy, isStopping, onStop, onSend } = props;
   const [text, setText] = useState(() => loadDraft<string>(draftName) ?? '');
   const files = useRef<HTMLInputElement>(null);
   const toast = useToast();
@@ -297,6 +401,7 @@ function Composer({ draftName, mustFocus, isBusy, isStopping, onStop, onSend }: 
 
   return (
     <div>
+      {assistant}
       <form
         className={styles.composer}
         onSubmit={(event) => {

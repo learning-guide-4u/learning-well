@@ -9,6 +9,7 @@ from app.core.data_folder import DataFolderError, open_data_folder
 from app.core.observability import recorder
 from app.core.settings import (
     LOCKED_SOURCES,
+    MODEL_SETTINGS,
     RESTART_SETTINGS,
     Problem,
     Settings,
@@ -41,6 +42,10 @@ def list_settings(store: SettingsStore) -> list[SettingItem]:
 
 def change_settings(store: SettingsStore, changes: Mapping[str, SettingValue]) -> None:
     """Save changes. If one is wrong, none are saved."""
+
+    if wrong := MODEL_SETTINGS & changes.keys():
+        problem = "Change this on the Models screen, where the model is tried first."
+        raise SettingsError([Problem(name, problem) for name in sorted(wrong)])
 
     def check(new: Settings) -> None:
         # Otherwise Lumi would not start again.

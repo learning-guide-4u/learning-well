@@ -29,6 +29,35 @@ const FIELDS: Record<string, Field> = {
     range: [1, 16],
     help: 'Such as imports. Reminders never wait for them.',
   },
+  fallback_on: {
+    label: 'Ask another model after',
+    help: 'Kinds of failure, separated by commas. Take one out, and Lumi stops there and tells you.',
+  },
+  model_tries: {
+    label: 'Tries with each model',
+    range: [1, 5],
+    help: 'Only for a failure that can go away by itself, such as a lost connection.',
+  },
+  model_wait_seconds: {
+    label: 'Wait between two tries (seconds)',
+    range: [0, 60],
+    help: 'It doubles with each further try.',
+  },
+  model_timeout_seconds: {
+    label: 'Longest silence of a model (seconds)',
+    range: [5, 600],
+    help: 'After this time, it counts as failed.',
+  },
+  chat_memory_tokens: {
+    label: 'Length of a chat that a model reads (tokens)',
+    range: [2_000, 200_000],
+    help: 'Older messages are summed up. A smaller number makes long chats cheaper.',
+  },
+  monthly_budget_usd: {
+    label: 'Budget for a month (USD)',
+    range: [0, 100_000],
+    help: 'Shown on the Usage & cost screen. It does not stop anything. 0 means none.',
+  },
   api_port: { label: 'API port', range: [1024, 65535] },
   data_folder: {
     label: 'Data folder',

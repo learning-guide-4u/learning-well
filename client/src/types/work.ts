@@ -89,6 +89,28 @@ export interface Chat {
   used_at: string;
 }
 
+export type Assistant = 'general' | 'personal' | 'calendar' | 'tasks';
+
+/** Something that an assistant did, such as moving an event. */
+export interface Action {
+  done: string;
+  title: string;
+  detail: string;
+  record_id: string | null;
+  record_kind: string;
+  /** The day on which the calendar shows it now. */
+  day: string | null;
+}
+
+export interface ReplyCost {
+  model: string;
+  tokens: number;
+  /** Exact, such as "0.004215". */
+  usd: string;
+  tries: number;
+  failed_tries: number;
+}
+
 export type ReplyEnd = 'complete' | 'stopped' | 'incomplete';
 
 export interface Message extends SavedRecord {
@@ -97,6 +119,11 @@ export interface Message extends SavedRecord {
   role: 'user' | 'assistant';
   text: string;
   state: ReplyEnd;
+  /** Who wrote it. Empty for the user's own messages, and for old ones. */
+  assistant: Assistant | '';
+  actions: Action[];
+  /** Why the reply could not be written or finished. */
+  problem: string;
 }
 
 export interface MessagePage {
@@ -104,6 +131,8 @@ export interface MessagePage {
   /** The oldest first. */
   messages: Message[];
   has_more: boolean;
+  /** By the id of the reply. One that no model has written is not in it. */
+  costs: Record<string, ReplyCost>;
   /** The reply that is being written now. */
   writing: string | null;
 }
@@ -114,6 +143,13 @@ export interface ReplyLine {
   at: number;
   text: string;
   end: ReplyEnd | null;
+  /** When it goes up, the reply is written anew, and this piece is its beginning. */
+  round: number;
+  /** All of them so far, not only new ones. */
+  actions: Action[];
+  /** What happens behind the scenes, such as that another model is asked. */
+  note: string;
+  problem: string;
 }
 
 /** One line of the live feed. */

@@ -1,0 +1,48 @@
+[
+  {
+    "format": 2,
+    "kind": "conversation",
+    "id": "019cb0f1-0000-7000-8000-000000000021",
+    "version": 1,
+    "created_at": "2026-03-04T09:00:00Z",
+    "updated_at": "2026-03-04T09:00:00Z",
+    "title": "Friday plans",
+    "summary": "The user is planning the week of 9 March.",
+    "summary_until": "019cb0f1-0000-7000-8000-000000000012"
+  },
+  {
+    "format": 3,
+    "kind": "message",
+    "id": "019cb0f1-0000-7000-8000-000000000022",
+    "version": 1,
+    "created_at": "2026-03-04T09:00:00Z",
+    "updated_at": "2026-03-04T09:00:00Z",
+    "conversation_id": "019cb0f1-0000-7000-8000-000000000021",
+    "role": "assistant",
+    "text": "I moved it to Tuesday.",
+    "state": "complete",
+    "assistant": "calendar",
+    "actions": [
+      {
+        "done": "Moved",
+        "title": "1:1 Maya",
+        "detail": "Tue 10 Mar, 15:30 to 16:00",
+        "record_id": "019cb0f1-0000-7000-8000-000000000002",
+        "record_kind": "event",
+        "day": "2026-03-10"
+      }
+    ],
+    "problem": ""
+  },
+  {
+    "format": 2,
+    "kind": "memory",
+    "id": "019cb0f1-0000-7000-8000-000000000023",
+    "version": 1,
+    "created_at": "2026-03-04T09:00:00Z",
+    "updated_at": "2026-03-04T09:00:00Z",
+    "text": "Never schedule anything on Fridays",
+    "source_id": "019cb0f1-0000-7000-8000-000000000021",
+    "assistant": "calendar"
+  }
+]

@@ -118,6 +118,17 @@ test('a renewal that ends after signing out does not sign in again', async () =>
   expect(sessionStorage).toHaveLength(0);
 });
 
+test('says what is wrong with a key that is there', async () => {
+  const problem = 'Lumi cannot tell whose key it is.';
+  server.use(
+    http.get(STATUS_URL, () =>
+      HttpResponse.json({ ...status, llm_key_present: false, llm_key_problem: problem }),
+    ),
+  );
+  renderSignedIn('/');
+  expect(await screen.findByRole('alert')).toHaveTextContent(problem);
+});
+
 test('explains how to add a missing LLM key', async () => {
   server.use(http.get(STATUS_URL, () => HttpResponse.json({ ...status, llm_key_present: false })));
   const { user } = renderSignedIn();
@@ -125,7 +136,7 @@ test('explains how to add a missing LLM key', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('The LLM key is missing.');
   expect(screen.getByRole('button', { name: 'LLM key missing' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'How to fix' }));
-  expect(screen.getByText('Restart the backend.')).toBeInTheDocument();
+  expect(screen.getByText(/without a restart/)).toBeInTheDocument();
 });
 
 test('shows only the most serious problem and lists all of them in the menu', async () => {

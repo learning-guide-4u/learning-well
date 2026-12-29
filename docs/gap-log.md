@@ -230,3 +230,36 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 205 | What `undo-upgrade` loses | The reminders, jobs and unfinished uploads. Chats, notes and events stay | The older release does not know them | Decided |
 | 206 | What the screens look like on tablets and phones. The design starts at 1024 px | They work from 320 px. Below 640 px, the menu is at the bottom and each table row becomes a card. Below 900 px, the chats are in one line above the messages, and a note replaces the list | Lumi must stay usable in a narrow window and at 400% zoom | Decided |
 | 207 | How many scroll bars a screen has | The window itself never scrolls. Either the page does, or its parts do, such as the hours of the calendar. Only if a window is very low, both can | Two bars side by side are confusing | Decided |
+
+## M5
+
+| # | Gap | Answer | Why | Status |
+|---|---|---|---|---|
+| 208 | Which providers Lumi supports | Nine by name: Anthropic, OpenAI, Google, Mistral, xAI, DeepSeek, Groq, Together AI and OpenRouter. Also Ollama on this computer, and any other one that understands the language of OpenAI, by its address | Nearly all companies offer one of two languages, so this covers almost every model | Decided |
+| 209 | How Lumi knows whose key it is | One line, `LLM_API_KEY`, takes a key of any provider. Lumi knows seven of them by the form of the key. If several companies use the same form, it asks for the name in `LLM_PROVIDER`, and sends the key nowhere until then | The user should not have to think about names, but a wrong guess would send a key to the wrong company | Decided |
+| 210 | Whether a new key needs a restart | No. Lumi reads `.env` again when it has changed | The user expects that it simply works | Decided |
+| 211 | Whether keys can be typed into the app | No, only into `.env` | The brief allows keys only in the environment. The app shows which name is missing | Decided |
+| 212 | Which model is used before the user chooses one | The first one of the provider whose key is in `LLM_API_KEY`, or else of the first provider with a key. If the user puts in the key of another provider, its models are used, whatever was chosen before. For Anthropic, this is Claude Opus 5.6 | One key is enough to start | Decided |
+| 213 | What "notably" stronger or more expensive means | At least twice the price, or a higher level among the models of the same provider. Then the user must confirm | A number is clear. Models of different companies cannot be ranked fairly | Decided |
+| 214 | What is checked before a model is used | That it is in the list, switched on and has a key, and that it answers a short question within 15 seconds. The question is paid for and recorded | Only a real answer proves that it works | Decided |
+| 215 | How often and how long Lumi tries | Two tries per model with a wait of 1 second, which doubles. A model may be silent for 60 seconds. If a provider asks for more than 30 seconds of patience, the next model is asked. All but the last are settings | Most problems are short, and nobody wants to wait for minutes | Decided |
+| 216 | Which failures lead to another model | All of them at first. The setting `fallback_on` can leave some out | The user wants an answer more than a certain model | Decided |
+| 217 | Which model comes next without a choice of the user | One of another provider first, then the others | If one company has a problem, all of its models often have it | Decided |
+| 218 | Whether a model that failed is asked again with the next message | For one minute, it is asked last | Not every message should wait for it | Decided |
+| 219 | What happens to half an answer when its model fails | It is replaced. The next model starts again, and a line says so | Halves by two models do not fit together | Decided |
+| 220 | A model that declines to answer | Counts as a failure, so another one is asked. If all decline, the user is told | The brief does not mention it, and an empty answer would look like a fault | Decided |
+| 221 | What a failed try costs | What the provider counted. If it did not count, Lumi estimates it from the text that arrived, and marks it | The provider charges for text that it has sent | Decided |
+| 222 | How exact amounts are | Exact, without any rounding. Small amounts have more decimal places. Only the server adds up | Rounded amounts would not add up to the total | Decided |
+| 223 | Where prices come from | From the price pages of Anthropic, OpenAI and Google, and from a public list for the others, on the date that the Models screen shows. The user can correct them | Most providers do not offer prices by program | Decided |
+| 224 | Whether a new price changes old costs | No. The cost is saved with each call | The invoice does not change either | Decided |
+| 225 | What each assistant may do | General only reads. Calendar changes events, Tasks changes tasks, and Personal does both and adds notes. None empties the trash or uses files | Fewer tools mean fewer mistakes | Decided |
+| 226 | Whether an assistant asks before a change | Only if several things fit. Otherwise it goes ahead and shows a card. The version from before is kept, and what was deleted is in the trash. Approvals come in M8 | Asking each time would be tiring | Decided |
+| 227 | What Lumi remembers across chats | What the user asks it to, and how they like things. It is a record with history. In a chat with paused learning, nothing is added | Learning by itself comes in M7 | Decided |
+| 228 | What a model gets of a long chat | The latest messages, and a short version of the older ones from about 20,000 tokens on. Wishes to remember are always included | Everything would cost more with every message | Decided |
+| 229 | How long the text of a call is kept | As long as the activity records, 90 days. If its chat is removed for good, it goes at once. The costs stay | The brief asks for a record, but the text is private | Decided |
+| 230 | Whether the monthly budget stops anything | No, it only informs | Limits that stop work belong to M8 | Decided |
+| 231 | What an answer may show | Simple Markdown without HTML and images. A link shows where it leads, and only web addresses work | A model can repeat harmful text from a note, and an image could send data out unseen | Decided |
+| 232 | How to see whether new instructions are better | Each call has a code for its instructions, so costs and answers can be told apart. Judging them comes in M10 | The brief asks for it, but measuring quality is a milestone of its own | Decided |
+| 233 | What the cost shows while a reply is written | Nothing until it is finished | The providers count at the end | Decided |
+| 234 | What `undo-upgrade` loses | The recorded costs, and the models and prices of the user. Chats and memories stay, without cards and short versions | The older release does not know them | Decided |
+| 235 | Providers that say they speak the language of OpenAI, but want a little more | Lumi knows the wishes of Google, DeepSeek and OpenRouter. It gives back their private notes, counts tokens only once, and understands their way to refuse a key | Without this, a chat works but every tool fails | Decided |

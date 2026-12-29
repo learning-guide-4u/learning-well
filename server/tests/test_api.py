@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 
 from app.core.data_folder import create_data_folder
 from app.core.observability import latest_runs, read_run
-from app.core.settings import SettingsStore, has_llm_key
+from app.core.providers import KeyRing
+from app.core.settings import SettingsStore
 from tests.conftest import TOKEN, LocalClient, sign_in
 
 CLIENT = "http://127.0.0.1:5173"
@@ -64,14 +65,15 @@ def test_status_reports_a_missing_key(client: TestClient) -> None:
     assert client.get("/api/v1/status").json() == {
         "version": "0.1.0",
         "llm_key_present": False,
+        "llm_key_problem": "",
         "settings_problem": None,
         "waiting_for_restart": [],
     }
 
 
 def test_llm_key_is_found_by_its_name() -> None:
-    assert has_llm_key({"OPENAI_API_KEY": "x"})
-    assert not has_llm_key({"OPENAI_API_KEY": "", "OTHER": "x"})
+    assert KeyRing({"OPENAI_API_KEY": "x"}).ready()
+    assert not KeyRing({"OPENAI_API_KEY": "", "OTHER": "x"}).ready()
 
 
 def test_settings_show_source_and_when_they_apply(client: TestClient) -> None:

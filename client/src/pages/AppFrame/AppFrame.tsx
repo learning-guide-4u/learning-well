@@ -1,5 +1,6 @@
 import { Suspense, useState } from 'react';
-import { Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation } from 'react-router';
+import { useGetUsageQuery } from '@/api/modelsApi';
 import { useMarkSeenMutation } from '@/api/workApi';
 import type { Tone } from '@/components/atoms/Pill/Pill';
 import { Button } from '@/components/atoms/Button/Button';
@@ -14,7 +15,9 @@ import { useLiveFeed } from '@/hooks/useLiveFeed';
 import type { ConnectionStatus } from '@/store/connectionSlice';
 import { disconnect, useAppDispatch, useAppSelector } from '@/store/store';
 import { shortAddress } from '@/utils/connection';
+import { localZone } from '@/utils/dates';
 import { formatTime } from '@/utils/formatTime';
+import { showUsd } from '@/utils/money';
 import { saveWithRetry } from '@/utils/saveWithRetry';
 import { describeSetting } from '@/utils/settings';
 import { Shortcuts, type OpenWindow } from './Shortcuts';
@@ -34,6 +37,8 @@ const NAVIGATION: NavItem[][] = [
     { path: '/jobs', label: 'Jobs', icon: 'timer' },
   ],
   [
+    { path: '/usage', label: 'Usage & cost', icon: 'coins' },
+    { path: '/models', label: 'Models', icon: 'cpu' },
     { path: '/trash', label: 'Trash', icon: 'trash-2' },
     { path: '/settings', label: 'Settings', icon: 'settings' },
   ],
@@ -56,6 +61,7 @@ export function AppFrame() {
   const { connection, status, isReady, isChecking, checkNow } = useBackendMonitor();
   const [open, setOpen] = useState<OpenWindow>(null);
   const { active, unseen } = useLiveFeed();
+  const { data: usage } = useGetUsageQuery(localZone(), { skip: !isReady });
   const [markSeen] = useMarkSeenMutation();
   const navigation = NAVIGATION.map((group) =>
     group.map((item) => (item.path === '/jobs' ? { ...item, badge: active } : item)),
@@ -93,18 +99,26 @@ export function AppFrame() {
       action: { label: 'Sign in', onClick: () => dispatch(disconnect()) },
     });
   }
-  if (status && !status.llm_key_present) {
+  if (status?.llm_key_problem) {
+    problems.push({
+      id: 'llm-key',
+      tone: 'warning',
+      icon: 'key-round',
+      title: 'Your LLM key cannot be used yet.',
+      message: status.llm_key_problem,
+    });
+  } else if (status && !status.llm_key_present) {
     problems.push({
       id: 'llm-key',
       tone: 'warning',
       icon: 'key-round',
       title: 'The LLM key is missing.',
       message:
-        'Add your key to the backend’s .env file and restart it. Until then, a chat only searches your notes and tasks.',
+        'Add one key of any provider, such as Claude, ChatGPT or Gemini. Until then, a chat only searches your notes and tasks.',
       steps: [
         'Open the .env file in the .lumi folder of your home folder.',
-        'Add one line with your key, such as OPENAI_API_KEY=… (or ANTHROPIC_API_KEY, GOOGLE_API_KEY).',
-        'Restart the backend.',
+        'Put your key behind LLM_API_KEY= in one line. Lumi sees by itself whose key it is.',
+        'Save the file. Lumi notices it by itself, without a restart.',
       ],
     });
   }
@@ -158,6 +172,14 @@ export function AppFrame() {
           isChecking={isChecking}
           onCheck={checkNow}
         />
+      }
+      cost={
+        usage && (
+          <Link to="/usage" aria-label={`${showUsd(usage.today.usd)} today. See usage and cost`}>
+            {showUsd(usage.today.usd)}
+            <span> today</span>
+          </Link>
+        )
       }
       banner={first && <Banner key={first.id} problem={first} />}
     >

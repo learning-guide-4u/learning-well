@@ -5,24 +5,28 @@ So a reply that is under way can be read again from any place, after the connect
 
 import json
 from collections.abc import AsyncIterator
+from dataclasses import asdict
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 
-from app.api.dependencies import Chat, Records
+from app.api.dependencies import Chat, Models, Records
 from app.api.v1.work import LINES
 from app.core.records import Conversation, Message
 from app.repositories.records import NotFoundError
+from app.repositories.usage import ModelCall
 from app.schemas.work import (
     ChatItem,
     ChatsResponse,
     ContinueRequest,
     MessagesResponse,
+    ReplyCost,
     SendRequest,
     SendResponse,
 )
+from app.services.gateway import as_dollars
 
 router = APIRouter(tags=["chat"])
 
@@ -46,7 +50,9 @@ async def list_chats(
 @router.post("/chats/messages")
 async def send_message(body: SendRequest, chat: Chat) -> SendResponse:
     """Send a message. The reply starts at once. Read it at /replies/{id}."""
-    message, reply = await chat.send(body.text, body.chat_id, body.save_id)
+    message, reply = await chat.send(
+        body.text, body.chat_id, body.save_id, body.assistant, body.zone
+    )
     return SendResponse(message=message, reply=reply)
 
 
@@ -55,6 +61,7 @@ async def list_messages(
     chat_id: UUID,
     records: Records,
     chat: Chat,
+    models: Models,
     before: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> MessagesResponse:
@@ -65,8 +72,25 @@ async def list_messages(
     messages = await records.messages(chat_id, limit + 1, before)
     shown = messages[-limit:]
     writing = next((message.id for message in shown if chat.is_live(message.id)), None)
+    calls = await models.usage.for_replies([message.id for message in shown])
     return MessagesResponse(
-        title=found.title, messages=shown, has_more=len(messages) > limit, writing=writing
+        title=found.title,
+        messages=shown,
+        has_more=len(messages) > limit,
+        writing=writing,
+        costs={reply_id: _add_up(made) for reply_id, made in calls.items()},
+    )
+
+
+def _add_up(calls: list[ModelCall]) -> ReplyCost:
+    answers = [call for call in calls if call.purpose == "reply"] or calls
+    good = [call for call in answers if call.result == "ok"]
+    return ReplyCost(
+        model=(good or answers)[-1].model,
+        tokens=sum(call.input_tokens + call.output_tokens for call in calls),
+        usd=as_dollars(sum(call.cost for call in calls)),
+        tries=len(calls),
+        failed_tries=sum(call.result not in ("ok", "stopped") for call in calls),
     )
 
 
@@ -76,19 +100,23 @@ async def read_reply(
     records: Records,
     chat: Chat,
     start: Annotated[int, Query(ge=0, le=2**31)] = 0,
+    round: Annotated[int, Query(ge=0, le=2**31)] = 0,
 ) -> StreamingResponse:
     """Read a reply while it is written, one line of JSON for each piece.
 
     `text` is the new piece. `at` is the length of the whole text with it: send it as `start` to
-    go on from there. The last line has `end`: complete, stopped or incomplete. If the lines end
-    without it, the connection was lost.
+    go on from there, together with the `round`. If a model fails in the middle and another one
+    takes over, the round goes up and `text` is the whole text. The last line has `end`: complete,
+    stopped or incomplete. If the lines end without it, the connection was lost.
     """
     if not isinstance(await records.get(reply_id), Message):
         raise NotFoundError("This reply does not exist.")
 
     async def lines() -> AsyncIterator[bytes]:
-        async for at, text, end in chat.read(reply_id, start):
-            yield json.dumps({"at": at, "text": text, "end": end}).encode() + b"\n"
+        async for line in chat.read(reply_id, start, round):
+            values = asdict(line)
+            values["actions"] = [action.model_dump(mode="json") for action in line.actions]
+            yield json.dumps(values).encode() + b"\n"
 
     return StreamingResponse(lines(), media_type=LINES)
 
@@ -104,4 +132,4 @@ async def stop_reply(reply_id: UUID, chat: Chat, records: Records) -> Message:
 @router.post("/replies/{reply_id}/continue")
 async def continue_reply(reply_id: UUID, body: ContinueRequest, chat: Chat) -> Message:
     """Finish the last reply of a chat after it was stopped or cut off."""
-    return await chat.go_on(reply_id, body.from_start)
+    return await chat.go_on(reply_id, body.from_start, body.zone)

@@ -1,3 +1,4 @@
+import type { ModelCall } from '@/types/models';
 import { http, HttpResponse } from 'msw';
 import type { LumiRecord, Note, Project, Task } from '@/types/api';
 import { BACKEND, errorAnswer, server } from './server';
@@ -153,3 +154,32 @@ export function startRecords(start: LumiRecord[]) {
   );
   return { records, trash, log };
 }
+
+/** One try with a model that did not answer, and one with a model that did. */
+export const failedCall: ModelCall = {
+  id: 'call-1',
+  model: 'a/big',
+  purpose: 'reply',
+  result: 'timeout',
+  detail: 'no answer in time',
+  started_at: '2026-01-01T09:00:00Z',
+  ms: 20_000,
+  messages: 2,
+  input_tokens: 0,
+  cached_tokens: 0,
+  output_tokens: 0,
+  is_estimate: false,
+  usd: '0.00',
+};
+
+export const goodCall: ModelCall = {
+  ...failedCall,
+  id: 'call-2',
+  model: 'b/quick',
+  result: 'ok',
+  detail: '',
+  ms: 3_100,
+  input_tokens: 400,
+  output_tokens: 12,
+  usd: '0.006',
+};

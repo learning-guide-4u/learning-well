@@ -274,13 +274,32 @@ class Note(Record):
     pinned: bool = False
 
 
+class Action(_Shape):
+    """Something that an assistant did for the user, shown as a card below its words."""
+
+    done: Text = Field(max_length=100)
+    """What was done, such as Moved."""
+    title: Text = Field(max_length=200)
+    detail: Text = Field(default="", max_length=500)
+    record_id: UUID | None = None
+    record_kind: str = ""
+    day: date | None = None
+    """The day on which the calendar shows it now."""
+
+
+type Assistant = Literal["general", "personal", "calendar", "tasks"]
+
+
 class Conversation(Record):
     """A chat. Its messages point to it, so a long chat does not have to be loaded at once."""
 
     kind: Literal["conversation"] = "conversation"
     title: Text = Field(default="", max_length=200)
     learning_paused: bool = False
-    """The user does not want Lumi to remember facts from this chat. M7 follows this."""
+    """The user does not want Lumi to remember facts from this chat."""
+    summary: Text = ""
+    """What was said up to `summary_until`, in short. A model gets this instead of the messages."""
+    summary_until: UUID | None = None
 
 
 class Message(Record):
@@ -292,6 +311,11 @@ class Message(Record):
     text: Text
     state: Literal["complete", "stopped", "incomplete"] = "complete"
     """A reply is incomplete until its last word is saved, so half a reply never looks finished."""
+    assistant: Assistant | Literal[""] = ""
+    """Who wrote the reply. It is empty for the user's own messages, and before format 3."""
+    actions: tuple[Action, ...] = ()
+    problem: Text = ""
+    """Why the reply could not be written or finished, in words for the user."""
 
 
 class Project(Record):
@@ -338,6 +362,8 @@ class Memory(Record):
     kind: Literal["memory"] = "memory"
     text: Annotated[Text, AfterValidator(_require_visible_text)]
     source_id: UUID | None = None
+    assistant: Assistant | Literal[""] = ""
+    """The one assistant it is meant for, or empty if all of them should know it."""
 
 
 RECORD_TYPES: dict[str, type[Record]] = {
@@ -371,6 +397,11 @@ UPGRADES["task"].append(_use_project_id)
 UPGRADES["event"].append(lambda event: event)
 # Format 2 of a message added its state.
 UPGRADES["message"].append(lambda message: message)
+# Format 3 of a message, and format 2 of a chat and a memory, are for the assistants. All that they
+# added may be missing.
+UPGRADES["message"].append(lambda message: message)
+UPGRADES["conversation"].append(lambda conversation: conversation)
+UPGRADES["memory"].append(lambda memory: memory)
 
 
 def save_record(record: Record) -> dict[str, Any]:
