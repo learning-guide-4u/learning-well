@@ -8,7 +8,7 @@ import asyncio
 import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from time import monotonic
 from typing import Any
@@ -116,6 +116,8 @@ class Call:
     conversation_id: UUID | None = None
     assistant: str = ""
     instructions: str = ""
+    made: list[ModelCall] = field(default_factory=list, compare=False)
+    """Fills up with the tries, so that the caller can say what its answer cost."""
 
 
 @dataclass(frozen=True)
@@ -364,6 +366,7 @@ class Gateway:
             instructions=call.instructions,
             messages=len(messages),
         )
+        call.made.append(made)
         started = monotonic()
         whole: AIMessageChunk | None = None
         used: Any = None
@@ -395,6 +398,9 @@ class Gateway:
                 raise
             except Exception as error:
                 failure = explain(error, limit)
+                if failure.reason == "network" and provider and provider.id == "custom":
+                    why = "no connection to its address. If it is your company's, is the VPN on?"
+                    failure = ModelFailedError("network", why)
                 made.result, made.detail = failure.reason, failure.detail
                 raise failure from error
             finally:

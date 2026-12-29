@@ -398,6 +398,14 @@ class RecordStore:
             await self._database.forget_deleted()
         return len(ids)
 
+    async def remove(self, record_id: UUID) -> None:
+        """Remove one record for good, with its history. Nothing of it can come back."""
+        with recorder.step("remove for good"):
+            async with self._database.write() as session:
+                row = await _find(session, record_id)
+                await session.execute(delete(RecordRow).where(RecordRow.id == row.id))
+            await self._database.forget_deleted()
+
     async def remove_old_versions(self, before: datetime, thin_before: datetime) -> int:
         """Remove versions that were replaced before a time, and thin out older quick saves.
 

@@ -133,8 +133,14 @@ class MessagesResponse(BaseModel):
     has_more: bool
     costs: dict[UUID, ReplyCost]
     """What each reply cost. A reply that no model has written is not in it."""
+    learning_paused: bool
+    """Lumi does not learn facts about the user from this chat."""
     writing: UUID | None
     """The reply that is being written now. Read along at /replies/{id}."""
+
+
+class ChatChange(_Request):
+    learning_paused: bool
 
 
 class SendRequest(_Request):

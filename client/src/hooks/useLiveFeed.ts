@@ -32,6 +32,7 @@ export function useLiveFeed() {
     const end = new AbortController();
     const waiting = new Map<string, Job>();
     let mustReload = false;
+    let hasNewSteps = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     function apply() {
@@ -40,7 +41,10 @@ export function useLiveFeed() {
       waiting.clear();
       if (mustReload) dispatch(workApi.util.invalidateTags(['Work']));
       else for (const job of jobs) dispatch(showProgress(job));
+      // A meeting adds tasks, and each step costs something.
+      if (hasNewSteps) dispatch(workApi.util.invalidateTags(['Runs', 'Records', 'Usage']));
       mustReload = false;
+      hasNewSteps = false;
     }
 
     function hear(news: News) {
@@ -56,7 +60,8 @@ export function useLiveFeed() {
           dispatch(workApi.util.invalidateTags(['Documents']));
         }
         if (job.kind === 'reminder' && job.status === 'done') notify(job);
-      } else if (news.about === 'start' || news.item?.status !== 'uploading') mustReload = true;
+      } else if (news.about === 'run') hasNewSteps = true;
+      else if (news.about === 'start' || news.item?.status !== 'uploading') mustReload = true;
       timer ??= setTimeout(apply, COLLECT_MS);
     }
 

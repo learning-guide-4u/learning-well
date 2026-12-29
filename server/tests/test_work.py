@@ -504,7 +504,7 @@ def add_reminder(client: TestClient, at: datetime, **more: Any) -> dict[str, Any
 
 
 def test_a_reminder_rings_until_it_is_seen(lumi: TestClient) -> None:
-    soon = datetime.now(UTC) + timedelta(seconds=0.4)
+    soon = datetime.now(UTC) + timedelta(seconds=2)
     saved = add_reminder(lumi, soon)
     [item] = lumi.get(f"{API}/reminders").json()["items"]
     assert item["reminder"]["id"] == saved["id"] and item["last"] is None

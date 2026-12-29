@@ -32,7 +32,7 @@ export interface ErrorResponse {
   };
 }
 
-export type SettingValue = number | string | string[];
+export type SettingValue = number | string | boolean | string[];
 
 export interface Setting {
   name: string;

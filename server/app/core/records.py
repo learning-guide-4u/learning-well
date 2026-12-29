@@ -364,8 +364,24 @@ class Memory(Record):
     kind: Literal["memory"] = "memory"
     text: Annotated[Text, AfterValidator(_require_visible_text)]
     source_id: UUID | None = None
+    """The message or the chat that it came from."""
     assistant: Assistant | Literal[""] = ""
     """The one assistant it is meant for, or empty if all of them should know it."""
+    origin: Literal["told", "chat"] = "told"
+    """The user asked Lumi to remember it, or Lumi noticed it in a chat."""
+    confidence: int = Field(default=90, ge=0, le=100)
+    proof: Text = Field(default="", max_length=1000)
+    """The user's own words."""
+    said_at: UtcTime | None = None
+    until: Day | None = None
+    """The last day on which it holds, such as the end of a trip."""
+    state: Literal["active", "conflict", "merged", "dropped"] = "active"
+    reason: Text = Field(default="", max_length=500)
+    """Why it is no longer active, or what speaks against it."""
+    related: tuple[UUID, ...] = ()
+    """What it was merged into or replaced by, or what it is in conflict with."""
+    settled: tuple[Text, ...] = ()
+    """Conflicts that the user has decided, so that they do not come up again."""
 
 
 RECORD_TYPES: dict[str, type[Record]] = {
@@ -403,6 +419,8 @@ UPGRADES["message"].append(lambda message: message)
 # added may be missing.
 UPGRADES["message"].append(lambda message: message)
 UPGRADES["conversation"].append(lambda conversation: conversation)
+UPGRADES["memory"].append(lambda memory: memory)
+# Format 3 of a memory added how sure it is, where it comes from, and its state.
 UPGRADES["memory"].append(lambda memory: memory)
 
 

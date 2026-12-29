@@ -38,10 +38,14 @@ const NAVIGATION: NavItem[][] = [
     { path: '/quality', label: 'Contradictions & quality', icon: 'chart-line' },
   ],
   [
+    { path: '/meetings', label: 'Meeting notes', icon: 'users' },
+    { path: '/drafts', label: 'Slides & email', icon: 'presentation' },
     { path: '/reminders', label: 'Reminders', icon: 'bell-ring' },
     { path: '/jobs', label: 'Jobs', icon: 'timer' },
+    { path: '/runs', label: 'Runs', icon: 'workflow' },
   ],
   [
+    { path: '/memory', label: 'Memory', icon: 'brain' },
     { path: '/usage', label: 'Usage & cost', icon: 'coins' },
     { path: '/models', label: 'Models', icon: 'cpu' },
     { path: '/trash', label: 'Trash', icon: 'trash-2' },

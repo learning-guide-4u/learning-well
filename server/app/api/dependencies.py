@@ -18,7 +18,10 @@ from app.services.files import FileService
 from app.services.gateway import Gateway
 from app.services.jobs import JobRunner
 from app.services.knowledge import Knowledge
+from app.services.meetings import Meetings
+from app.services.memories import Memories
 from app.services.quality import Quality
+from app.services.runs import Runs
 from app.services.uploads import UploadService
 
 _bearer = HTTPBearer(auto_error=False, description="The access_token from POST /api/v1/session")
@@ -152,3 +155,27 @@ def get_quality(request: Request) -> Quality:
 
 
 SearchQuality = Annotated[Quality, Depends(get_quality)]
+
+
+def get_runs(request: Request) -> Runs:
+    runs: Runs = request.app.state.runs
+    return runs
+
+
+AssistantRuns = Annotated[Runs, Depends(get_runs)]
+
+
+def get_meetings(request: Request) -> Meetings:
+    meetings: Meetings = request.app.state.meetings
+    return meetings
+
+
+MeetingNotes = Annotated[Meetings, Depends(get_meetings)]
+
+
+def get_memories(request: Request) -> Memories:
+    memories: Memories = request.app.state.memories
+    return memories
+
+
+Remembered = Annotated[Memories, Depends(get_memories)]

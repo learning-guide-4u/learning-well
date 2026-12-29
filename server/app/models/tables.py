@@ -264,6 +264,109 @@ class QualityRunRow(Base):
     results: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
 
 
+class RunRow(Base):
+    """One run of an assistant that works in several steps, such as for the notes of a meeting."""
+
+    __tablename__ = "runs"
+    __table_args__ = (Index("runs_by_kind", "kind", "is_main", "created_at"),)
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+    title: Mapped[str]
+    status: Mapped[str]
+    problem: Mapped[str]
+    key: Mapped[str]
+    """Made from the input, so that the same transcript is known again."""
+    input: Mapped[dict[str, Any]] = mapped_column(JSON)
+    settings: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """What can differ between a run and its replay, such as the model."""
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    root_id: Mapped[str] = mapped_column(index=True)
+    """The first run. All its replays have the same one."""
+    parent_id: Mapped[str | None]
+    from_step: Mapped[str]
+    """Where it left its parent, or empty if it began at the start."""
+    is_main: Mapped[bool]
+    """Only one run of a family counts. The others are there to compare."""
+    job_id: Mapped[str | None]
+    created_at: Mapped[str]
+    finished_at: Mapped[str | None]
+
+
+class RunStepRow(Base):
+    """One step of a run with what came out. A finished step is never done again."""
+
+    __tablename__ = "run_steps"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(primary_key=True)
+    title: Mapped[str]
+    level: Mapped[int]
+    """Steps with the same number run side by side."""
+    status: Mapped[str]
+    tries: Mapped[int]
+    problem: Mapped[str]
+    is_temporary: Mapped[bool]
+    """The problem can go away by itself, so another try makes sense."""
+    is_copied: Mapped[bool]
+    """It was taken over from the run that this one branched from."""
+    started_at: Mapped[str | None]
+    ms: Mapped[int]
+    cost: Mapped[int]
+    model: Mapped[str]
+    digest: Mapped[str]
+    """Made from what the step got. If that changes, the step is done again."""
+    output: Mapped[Any | None] = mapped_column(JSON)
+
+
+class PromiseRow(Base):
+    """Something that a person promised in a meeting, and the task that follows it."""
+
+    __tablename__ = "promises"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    meeting_key: Mapped[str] = mapped_column(index=True)
+    meeting: Mapped[str]
+    said_on: Mapped[str]
+    title: Mapped[str]
+    owner: Mapped[str]
+    lines: Mapped[list[int]] = mapped_column(JSON)
+    quote: Mapped[str]
+    task_id: Mapped[str] = mapped_column(ForeignKey("records.id", ondelete="CASCADE"), index=True)
+
+
+class MemoryUseRow(Base):
+    """How often an assistant got a memory along."""
+
+    __tablename__ = "memory_uses"
+
+    memory_id: Mapped[str] = mapped_column(
+        ForeignKey("records.id", ondelete="CASCADE"), primary_key=True
+    )
+    assistant: Mapped[str] = mapped_column(primary_key=True)
+    times: Mapped[int]
+    last_at: Mapped[str]
+
+
+class LearnedChatRow(Base):
+    """Up to which message Lumi has looked for facts in a chat."""
+
+    __tablename__ = "learned_chats"
+
+    chat_id: Mapped[str] = mapped_column(
+        ForeignKey("records.id", ondelete="CASCADE"), primary_key=True
+    )
+    until: Mapped[str]
+
+
+class ForgottenRow(Base):
+    """A mark for something that must not be learned again. The text cannot be read from it."""
+
+    __tablename__ = "forgotten"
+
+    mark: Mapped[str] = mapped_column(primary_key=True)
+
+
 class VersionRow(Base):
     """A full copy of one version of a record, including the current one."""
 

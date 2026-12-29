@@ -12,12 +12,13 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 
-from app.api.dependencies import Chat, Models, Records
+from app.api.dependencies import Chat, Models, Records, Remembered
 from app.api.v1.work import LINES
 from app.core.records import Conversation, Message
 from app.repositories.records import NotFoundError
 from app.repositories.usage import ModelCall
 from app.schemas.work import (
+    ChatChange,
     ChatItem,
     ChatsResponse,
     ContinueRequest,
@@ -77,9 +78,16 @@ async def list_messages(
         title=found.title,
         messages=shown,
         has_more=len(messages) > limit,
+        learning_paused=found.learning_paused,
         writing=writing,
         costs={reply_id: _add_up(made) for reply_id, made in calls.items()},
     )
+
+
+@router.patch("/chats/{chat_id}", status_code=204)
+async def change_chat(chat_id: UUID, body: ChatChange, memories: Remembered) -> None:
+    """Choose whether Lumi may learn facts about the user from this chat."""
+    await memories.pause(chat_id, body.learning_paused)
 
 
 def _add_up(calls: list[ModelCall]) -> ReplyCost:

@@ -12,7 +12,7 @@ What the main words in Lumi mean. The code is in `server/app/core/records.py`.
 | Reminder | Something to say at the right time | title, what (reminder or briefing), start, repeat, missed (late, merge or drop), whether it is on |
 | Project | A name that groups tasks and events | title |
 | Workflow | A routine that the user defines | title, steps |
-| Memory | A fact that Lumi remembers about the user | text, the record it came from, the one assistant it is for |
+| Memory | A fact that Lumi remembers about the user | text, the record it came from, the user's own words, how sure Lumi is, until when it holds, its state, what it was merged into or is in conflict with, the one assistant it is for |
 
 Every record also has an `id`, a `version`, and the times it was created and updated, in UTC.
 
@@ -80,6 +80,25 @@ These words have one meaning in the code, on the screens and in the API.
   user chose a side) or `ignored`.
 - **The question set** holds questions of the user with the file that has the answer. **A run** asks them all once
   and gives a score from 0 to 1.
+
+## Runs
+
+- **A run** is one piece of work of an assistant that works in steps: the notes of a meeting, a presentation or a draft.
+- **A step** is `waiting`, `running`, `done`, `failed`, or `paused` because it needs a step that failed.
+- **The state of a run:** `waiting`, `running`, `done`, `partly` (something is missing), `failed`, or `stopped`.
+- **To resume** is to go on with the same run. **A replay** is a new run with the same input. **A branch** is a replay
+  that takes over the steps before the chosen one.
+- **The main run** is the one that counts, and the only one whose tasks are added. To keep a replay makes it the main
+  one.
+- **A promise** links what somebody said in a meeting to a task. It is open as long as the task is.
+
+## Memory
+
+- **How sure Lumi is** goes from 0 to 100. It is 100 if the user asked for it. If Lumi only noticed it, it goes down
+  with time.
+- **The state of a memory:** `active`, `conflict` (it counts, but is in doubt), `merged` (another one says the same) or
+  `dropped` (too old, or no longer true). The last two are kept only to be shown.
+- **To forget** removes a memory for good. It does not go to the trash.
 
 ## Allowed folders
 

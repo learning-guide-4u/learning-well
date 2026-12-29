@@ -17,6 +17,7 @@ from app.api.protection import VERSIONS, ApiVersion, Guard
 from app.api.requests import RUN_ID_HEADER, RequestMiddleware
 from app.api.v1 import calendar, chat, documents, files, hooks, models, session, system, work
 from app.api.v1 import records as record_routes
+from app.api.v1 import runs as run_routes
 from app.core.database import Database
 from app.core.providers import KeyRing
 from app.core.sessions import SessionSigner
@@ -25,7 +26,9 @@ from app.repositories.documents import DocumentStore
 from app.repositories.folders import FolderStore
 from app.repositories.hooks import HookStore
 from app.repositories.index import Index
+from app.repositories.memories import MemoryStore
 from app.repositories.records import RecordStore
+from app.repositories.runs import RunStore
 from app.repositories.usage import UsageStore
 from app.repositories.work import Job, WorkStore
 from app.services.answers import Answers
@@ -35,6 +38,7 @@ from app.services.choices import Choices
 from app.services.connections import Connections
 from app.services.contradictions import Contradictions
 from app.services.document_tools import DocumentTools
+from app.services.emails import Emails
 from app.services.files import FileService
 from app.services.gateway import Gateway
 from app.services.hooks import HookRunner
@@ -42,10 +46,14 @@ from app.services.jobs import JobRunner, LiveFeed, Report, Worker
 from app.services.keeping import keep_tidy
 from app.services.knowledge import Knowledge
 from app.services.meaning import Meaning
+from app.services.meetings import Meetings
+from app.services.memories import Memories
 from app.services.quality import Quality
 from app.services.retrieval import Retrieval
+from app.services.runs import Runs
 from app.services.schedules import write_briefing
 from app.services.settings import follow_settings_file
+from app.services.slides import Slides
 from app.services.uploads import UploadService
 
 
@@ -65,19 +73,30 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     contradictions = Contradictions(document_store, index, retrieval)
     quality = Quality(document_store, retrieval)
     reading = partial(DocumentTools, retrieval, connections, contradictions)
-    replies = ChatService(records, store, Assistants(records, gateway, reading))
+    memories = Memories(MemoryStore(database), records, gateway, contradictions, store)
+    replies = ChatService(records, store, Assistants(records, gateway, reading, memories))
+    run_store = RunStore(database)
+    meetings = Meetings(run_store, records)
+    recipes = {
+        "meeting": meetings,
+        "slides": Slides(retrieval, store, memories),
+        "email": Emails(retrieval, memories),
+    }
+    runs = Runs(run_store, work_store, gateway, feed, recipes)  # type: ignore[arg-type]
 
     async def ring(job: Job, _: Report) -> str:
         return ""  # The finished job is the reminder. Each window shows it until it was seen.
 
     async def brief(job: Job, _: Report) -> str:
-        return await write_briefing(records, datetime.now(UTC), job.content["zone"])
+        text = await write_briefing(records, datetime.now(UTC), job.content["zone"])
+        return text + await meetings.reminder(datetime.now(UTC).date())
 
     workers = {
         "reminder": Worker(ring, is_quick=True),
         "briefing": Worker(brief, is_quick=True),
         "import": Worker(uploads.import_documents),
         "index": Worker(knowledge.work),
+        "run": Worker(runs.work),
     }
     jobs = JobRunner(work_store, store, feed, workers, uploads.tidy)
 
@@ -86,6 +105,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         await quality.run_if_old()
 
     knowledge.start_jobs, knowledge.after_run = jobs.look_now, after_indexing
+    runs.start_jobs, runs.cancel_job = jobs.look_now, jobs.cancel
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -95,6 +115,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
             asyncio.create_task(HookRunner(hook_store, store).run()),
             asyncio.create_task(jobs.run()),
             asyncio.create_task(knowledge.watch()),
+            asyncio.create_task(memories.watch()),
         ]
         yield
         for task in tasks:
@@ -119,6 +140,9 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     app.state.uploads = uploads
     app.state.jobs = jobs
     app.state.chat = replies
+    app.state.runs = runs
+    app.state.meetings = meetings
+    app.state.memories = memories
     app.state.gateway = gateway
     app.state.choices = Choices(gateway, store)
 
@@ -157,7 +181,8 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     )
     v1.include_router(session.sign_in_router)
     routers = (
-        session, system, record_routes, calendar, files, hooks, chat, models, work, documents
+        session, system, record_routes, calendar, files, hooks, chat, models, work, documents,
+        run_routes,
     )  # fmt: skip
     for router in (module.router for module in routers):
         v1.include_router(router, dependencies=[Depends(require_session)])

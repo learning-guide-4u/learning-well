@@ -183,6 +183,35 @@ Lumi can read the documents in your folders and answer questions about them. Eac
   questions. It costs nothing.
 - **Repair index** finds damage and reads only the damaged files again. Your files are never changed.
 
+### Meeting notes, slides and email
+
+These assistants work in several steps and need a [language model](#language-models-and-keys).
+
+- **Meeting notes:** paste a transcript, or choose a text or subtitle file from Teams, Zoom or Meet. Lumi finds decisions,
+  quotes and who does what, and adds the tasks. The same transcript is never worked on twice. After several meetings,
+  Lumi shows which topics come up again and again, and which promises are still open. The daily briefing reminds of
+  old ones without a date.
+- **Slides:** give a topic or a text. The result is one HTML file that opens in any browser. "Back", "Next" and `Page Down`
+  move through it, and printing makes a PDF. The name, colours and words of your company are in the settings that begin
+  with `brand_`.
+- **Email:** paste a message, and Lumi writes a draft and warns about tricks in it. It never sends anything.
+
+**Runs** shows each step, how long it took and what it cost. If a step fails or Lumi stops, choose "Resume", and only what
+is missing is done. You can also do a run again, or branch off at a step with another wish or model, and compare both.
+A replay adds tasks only when you choose "Keep this one".
+
+### Memory
+
+Lumi remembers lasting facts about you, so that you do not have to repeat them. The **Memory** screen shows each one with
+the reason, your own words, and how sure Lumi is.
+
+- **Learning:** when a chat has been quiet for five minutes, Lumi looks for facts in what you wrote. You can switch
+  this off on the **Memory** screen for all chats, or above the message box for one.
+- **Your word counts:** correct a fact, or tell Lumi a new one. In a chat, write "Remember: ...".
+- **Tidying up:** once a day, and when you press "Clean up", Lumi merges facts that say the same and drops old ones that
+  it was not sure of. If two facts, or a fact and a document, do not fit together, you decide.
+- **Forgetting:** a deleted memory is gone for good. Lumi does not learn it again from the same words.
+
 ### Reminders, imports and jobs
 
 - **Reminders** ring once or again and again. For each one, you choose what happens if Lumi was off at that
@@ -250,6 +279,12 @@ folder.
 | `model_timeout_seconds` | 60 | 5 to 600 | With the next question |
 | `chat_memory_tokens` | 20000 | 2000 to 200000 | With the next question |
 | `monthly_budget_usd` | 0, which means none | 0 to 100000. It only informs | At once |
+| `learn_from_chats` | `true` | `true`, `false` | At once |
+| `brand_name`, `brand_footer` | Empty | Up to 60 and 120 characters | With the next presentation |
+| `brand_color`, `brand_accent` | `#0b6e69`, `#c2571a` | A colour such as `#0b6e69` | With the next presentation |
+| `brand_font` | `sans` | `sans`, `serif`, `mono` | With the next presentation |
+| `brand_avoid` | None | Words that must not be on a slide, separated by commas | With the next presentation |
+| `brand_most_words` | 60 | 10 to 200 words on one slide | With the next presentation |
 | `api_port` | 8000 | 1024 to 65535 | After a restart |
 | `data_folder` | `data` in `.lumi` | Any full path | After a restart |
 | `allowed_origins` | `http://127.0.0.1:5173`, `http://localhost:5173` | Addresses on this computer | After a restart |
@@ -294,7 +329,9 @@ can open your files. Give other people their own account.
 
 | What | How long |
 |---|---|
-| Notes, open tasks, events, reminders, projects, workflows and memories | Until you delete them |
+| Notes, open tasks, events, reminders, projects and workflows | Until you delete them |
+| Memories | Until you delete them, or until Lumi has not heard an unsure one again for a long time |
+| Runs of the assistants, with the transcript, topic or message | Until you delete them. The tasks stay |
 | Finished tasks and conversations that nobody touched | 1 year, then they go to the trash |
 | Anything in the trash | 30 days, then it is removed for good |
 | Earlier versions of an item | 1 year after they were replaced. The current version always stays |
@@ -312,6 +349,8 @@ Lumi applies these rules when it starts and once a day. You can change the times
   project, its tasks belong to it again.
 - **Deleting a conversation** also deletes its messages. Restoring it brings them back. When it is
   removed for good, so is the text that was sent to models for it.
+- **Deleting a memory** removes it for good at once. Only the record of what was sent to models can still hold its
+  text, for the time in `activity_days`.
 - **Removed for good** means that the item, its history and its text are erased from the database.
   Only a backup made before an upgrade can still hold them, until it is removed too.
 
@@ -356,6 +395,18 @@ Lumi applies these rules when it starts and once a day. You can change the times
 | `GET /api/v1/usage?zone=Asia/Kolkata` | See the costs of today, this week, this month and all time | Yes |
 | `GET /api/v1/usage/answers` | See what each answer cost | Yes |
 | `GET /api/v1/usage/replies/{id}` | See every try for one reply. `/usage/calls/{id}/text` shows what was sent | Yes |
+| `POST /api/v1/meetings` | Work out the notes of a meeting. In the same way, `/slides` and `/emails` | Yes |
+| `GET /api/v1/meetings` | See the topics of many meetings and the open promises | Yes |
+| `GET /api/v1/runs?kind=meeting` | See the runs. Add `/{id}` for the steps and the result of one | Yes |
+| `POST /api/v1/runs/{id}/resume` | Go on with a run. Also `/stop`, and `/keep` for a replay | Yes |
+| `POST /api/v1/runs/{id}/again` | Do it again, from the start or from a step, perhaps with changes | Yes |
+| `GET /api/v1/runs/compare?one={id}&two={id}` | Put two runs side by side | Yes |
+| `PUT /api/v1/runs/{id}/draft` | Save your changes in the draft of an email | Yes |
+| `DELETE /api/v1/runs/{id}` | Delete a run, and its replays if it is the main one | Yes |
+| `GET`, `POST /api/v1/memories` | See what Lumi remembers, or tell it something | Yes |
+| `GET`, `PATCH`, `DELETE /api/v1/memories/{id}` | See why Lumi knows something, correct it, or have it forgotten | Yes |
+| `POST /api/v1/memories/{id}/decide` | Decide a conflict, or use a merged or dropped memory again | Yes |
+| `POST /api/v1/memories/clean` | Tidy up now | Yes |
 | `GET /api/v1/jobs` | See the jobs, their progress and their problems | Yes |
 | `POST /api/v1/jobs/{id}/cancel` | Cancel a job. Also `/retry`, and `/seen` for a reminder that rang | Yes |
 | `PUT /api/v1/jobs/paused` | Pause the start of new jobs | Yes |
@@ -417,8 +468,9 @@ six months after a new one, and each of its answers has a `Sunset` header with t
 ## What leaves your computer
 
 Only one thing: when you use a language model, Lumi sends your message to the provider that you chose, together
-with the chat so far, what Lumi should remember, and what the assistant looked up in your calendar, tasks and
-notes. **Usage & cost** shows the exact text. If the default model fails, a fallback of another provider gets the
+with the chat so far, what Lumi should remember, and what the assistant looked up in your calendar, tasks,
+notes and documents. The assistants for meetings, slides and email send the text that you give them, and passages of your
+documents if you allow it. To learn from a chat, Lumi sends what was written since the last time. **Usage & cost** shows the exact text. If the default model fails, a fallback of another provider gets the
 same. To prevent that, set the fallback order on the **Models** screen, or add only one key.
 
 With Ollama, everything stays on your computer. Without a key, nothing is sent at all.
@@ -489,9 +541,11 @@ the page down. The development version always scores low. Measured with Lighthou
 |---|---|---|---|---|
 | Connect | 99 / 100 | 100 | 100 | 100 |
 | Home | 98 to 100 / 100 | 100 | 100 | 100 |
-| Chat | 99 to 100 / 100 | 100 | 100 | 100 |
+| Chat | 96 to 100 / 100 | 100 | 100 | 100 |
 | Models, and Usage & cost | 100 / 100 | 100 | 100 | 100 |
 | Jobs and Reminders | 100 / 100 | 100 | 100 | 100 |
+| Meeting notes | 89 / 100 | 100 | 100 | 100 |
+| Slides & email, Runs, and Memory | 95 to 99 / 100 | 100 | 100 | 100 |
 | Tasks | 95 to 100 / 100 | 100 | 100 | 100 |
 | Notes, with 10,000 notes | 96 to 100 / 100 | 100 | 100 | 100 |
 | Calendar | 97 to 100 / 99 to 100 | 100 | 100 | 100 |
@@ -506,7 +560,8 @@ accessibility and best practices.
 
 For a guided demonstration, follow the steps in the design notes of [M1](docs/m1/design.md#demonstration),
 [M2](docs/m2/design.md#demonstration), [M3](docs/m3/design.md#demonstration),
-[M4](docs/m4/design.md#demonstration) and [M5](docs/m5/design.md#demonstration).
+[M4](docs/m4/design.md#demonstration), [M5](docs/m5/design.md#demonstration),
+[M6](docs/m6/design.md#demonstration) and [M7](docs/m7/design.md#demonstration).
 
 See [docs/development.md](docs/development.md) for the folder structure and Git workflow.
 See [docs/shared-terms.md](docs/shared-terms.md) for what a task, event, note, conversation and message are.

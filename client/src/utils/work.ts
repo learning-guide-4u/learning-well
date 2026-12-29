@@ -23,6 +23,7 @@ const KINDS = {
   reminder: 'Reminder',
   briefing: 'Briefing',
   index: 'Documents',
+  run: 'Assistant',
 } as const;
 export const kindOf = (job: Job): string => KINDS[job.kind];
 

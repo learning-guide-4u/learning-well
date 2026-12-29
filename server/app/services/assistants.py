@@ -43,12 +43,12 @@ from app.services.calendar import Item, Outcome, Scope, change_event, create_eve
 from app.services.chat import LocalHelper, Turn, Update
 from app.services.document_tools import DocumentTools
 from app.services.gateway import Call, Gateway, GatewayError, News
+from app.services.memories import Memories, describe
 
 WITHOUT_DOCUMENTS = ("calendar", "tasks")
 MOST_STEPS = 12
 """How often a model may be asked for one reply. It stops one that goes round in circles."""
 MOST_MESSAGES = 1000
-MOST_MEMORIES = 100
 KEEP_MESSAGES = 2
 LONGEST_NOTE = 4000
 
@@ -151,9 +151,14 @@ class Assistants:
     """Writes the replies of a chat with a language model, or with the helper if there is none."""
 
     def __init__(
-        self, records: RecordStore, gateway: Gateway, reading: Callable[[], DocumentTools]
+        self,
+        records: RecordStore,
+        gateway: Gateway,
+        reading: Callable[[], DocumentTools],
+        memories: Memories,
     ) -> None:
         self._records, self._gateway, self._reading = records, gateway, reading
+        self._memories = memories
         self._helper = LocalHelper(records)
 
     async def write(self, turn: Turn) -> AsyncIterator[Update]:
@@ -171,9 +176,10 @@ class Assistants:
         )
         chat = await self._records.get(turn.reply.conversation_id)
         assert isinstance(chat, Conversation)
-        memories = await self._memories(assistant)
+        memories = await self._memories.known(assistant)
+        await self._memories.store.count_use([memory.id for memory in memories], assistant)
         chat, messages = await self._recent(chat, turn, call)
-        box = Toolbox(self._records, turn, memories, chat, self._reading())
+        box = Toolbox(self._records, turn, memories, chat, self._reading(), self._memories)
         agent: Any = create_agent(
             self._gateway.model(call),
             box.tools(),
@@ -220,15 +226,6 @@ class Assistants:
                 turn.act(card)
         if last and last.additional_kwargs.get("was_cut"):
             raise CutOffError("The answer reached the greatest length that the model allows.")
-
-    async def _memories(self, assistant: Assistant) -> list[Memory]:
-        query = Query(kinds=("memory",), limit=MOST_MEMORIES, descending=True)
-        found = [item.record for item in (await self._records.find(query)).items]
-        return [
-            memory
-            for memory in reversed(found)
-            if isinstance(memory, Memory) and memory.assistant in ("", assistant)
-        ]
 
     async def _recent(
         self, chat: Conversation, turn: Turn, call: Call
@@ -310,7 +307,7 @@ def _system_prompt(turn: Turn, memories: Sequence[Memory], summary: str) -> str:
     parts = [COMMON, INSTRUCTIONS[turn.assistant]]
     if turn.assistant not in WITHOUT_DOCUMENTS:
         parts.append(SOURCES)
-    listed = "\n".join(f"- [m{n}] {memory.text}" for n, memory in enumerate(memories, 1))
+    listed = "\n".join(f"- [m{n}] {describe(memory)}" for n, memory in enumerate(memories, 1))
     parts.append(f"What you should remember:\n{listed or '- Nothing yet.'}")
     if summary:
         parts.append(f"What was said earlier in this chat, in short:\n{summary}")
@@ -346,8 +343,10 @@ class Toolbox:
         memories: Sequence[Memory],
         chat: Conversation,
         documents: DocumentTools,
+        kept: Memories,
     ) -> None:
         self._records, self._turn, self._chat = records, turn, chat
+        self._kept = kept
         self.documents = documents
         documents.zone = turn.zone
         self._zone = ZoneInfo(turn.zone)
@@ -617,13 +616,15 @@ class Toolbox:
         on Fridays". Set only_for_this_assistant for a style that only you should use.
         """
         whom = self._turn.assistant if only_for_this_assistant else ""
-        source = self._chat.id
-        memory = new_record("memory", {"text": text, "source_id": source, "assistant": whom})
-        save_id = self._save_id("remember", text, whom)
-        saved = await self._records.create(memory, Role.ASSISTANT, str(save_id))
+        save_id = str(self._save_id("remember", text, whom))
+        saved, is_new = await self._kept.tell(
+            text, whom, self._chat.id, self._turn.question, save_id
+        )
         self._name("m", _Seen(saved))
         self._show("Remembered", saved)
-        return "Remembered."
+        if saved.state == "conflict":
+            return f"Remembered, but it is in doubt: {saved.reason}. Tell the user."
+        return "Remembered." if is_new else "It was known already."
 
     async def forget(self, memory: str) -> str:
         """Forget something that you remember. memory is its short name, such as m1."""

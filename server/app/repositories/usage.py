@@ -19,7 +19,9 @@ from app.models.tables import ModelCallRow, ModelRow, ModelTextRow, RecordRow
 from app.repositories.records import NotFoundError
 from app.repositories.work import to_text
 
-type Purpose = Literal["reply", "shorten", "check", "compare", "documents"]
+type Purpose = Literal[
+    "reply", "shorten", "check", "compare", "documents", "meeting", "slides", "email", "learn"
+]
 type Result = Literal["ok", "stopped"] | Failure
 
 

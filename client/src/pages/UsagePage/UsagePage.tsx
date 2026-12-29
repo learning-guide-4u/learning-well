@@ -27,12 +27,19 @@ const ASSISTANTS: Record<string, string> = {
   documents: 'Documents assistant',
   research: 'Research assistant',
   tables: 'Tables assistant',
+  meeting: 'Meeting notes',
+  slides: 'Presentations',
+  email: 'Email drafts',
   '': 'Checks and comparisons',
 };
 /** What a call was for that belongs to no chat. */
 const PURPOSES: Record<string, string> = {
   compare: 'Comparison',
   documents: 'Question to your documents',
+  meeting: 'Meeting notes',
+  slides: 'Presentation',
+  email: 'Email draft',
+  learn: 'Learning about you',
 };
 const messages = (number: number) => `${showCount(number)} message${number === 1 ? '' : 's'}`;
 

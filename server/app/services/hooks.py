@@ -88,8 +88,10 @@ class HookRunner:
 
     async def _start_due(self) -> None:
         """Tell each script its next message, all at the same time but one message each."""
+        # A script that ends while the list is read would get the same message again.
+        busy = {*self._busy}
         for hook, message in await self._store.due(datetime.now(UTC)):
-            if hook.id not in self._busy:
+            if hook.id not in busy:
                 self._busy[hook.id] = asyncio.create_task(self._tell(hook, message))
 
     async def _tell(self, hook: Hook, message: HookMessage) -> None:

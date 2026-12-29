@@ -12,13 +12,15 @@ function localOnly(): Plugin {
       isDevelopment = config.command === 'serve';
     },
     transformIndexHtml: () => {
-      // The development server needs inline scripts, inline styles and a socket for live updates.
+      // The development server needs inline scripts and a socket for live updates.
       const inline = isDevelopment ? " 'unsafe-inline'" : '';
       const socket = isDevelopment ? ' ws://127.0.0.1:*' : '';
       const content = [
         "default-src 'self'",
         `script-src 'self'${inline}`,
-        `style-src 'self'${inline}`,
+        // A presentation brings its own style. It is shown in a closed frame, and the frame takes
+        // over these rules too. Scripts stay forbidden.
+        "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data:",
         `connect-src 'self' http://127.0.0.1:* http://localhost:*${socket}`,
         "object-src 'none'",

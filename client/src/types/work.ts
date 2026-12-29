@@ -1,4 +1,5 @@
 import type { Priority, Repeat, SavedRecord } from './api';
+import type { RunKind } from './runs';
 
 /** The shapes for chats, jobs, reminders and uploads, written by hand from the backend's API. */
 
@@ -7,7 +8,7 @@ export type JobStatus =
 
 export interface Job {
   id: string;
-  kind: 'reminder' | 'briefing' | 'import' | 'index';
+  kind: 'reminder' | 'briefing' | 'import' | 'index' | 'run';
   title: string;
   priority: Priority;
   /** Retrying means that it failed and gets another try. Failed means that it gave up. */
@@ -136,6 +137,8 @@ export interface MessagePage {
   costs: Record<string, ReplyCost>;
   /** The reply that is being written now. */
   writing: string | null;
+  /** Lumi does not learn facts about the user from this chat. */
+  learning_paused: boolean;
 }
 
 /** One piece of a reply. */
@@ -158,4 +161,6 @@ export type News =
   | { about: 'start' }
   | { about: 'job'; item: Job }
   /** Null if the upload was removed. */
-  | { about: 'upload'; item: Upload | null };
+  | { about: 'upload'; item: Upload | null }
+  /** A step of an assistant has begun or ended. */
+  | { about: 'run'; item: { id: string; kind: RunKind } };

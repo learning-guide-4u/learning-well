@@ -47,3 +47,19 @@
   font-family: ui-monospace, Consolas, monospace;
   font-size: 12px;
 }
+
+.area {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-input);
+  color: var(--text);
+  resize: vertical;
+
+  &[aria-invalid='true'] {
+    border-color: var(--error-text);
+  }
+}

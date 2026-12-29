@@ -153,13 +153,21 @@ main:has(> .page) {
     min-width: 0;
   }
 
-  p {
+  p,
+  > label {
     color: var(--text-2);
     font-size: 12px;
   }
 
+  > label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 24px;
+  }
+
   @include screens.phone {
-    label {
+    fieldset label {
       padding: 0 var(--space-2);
       font-size: 13px;
     }

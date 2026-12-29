@@ -15,7 +15,7 @@ from hashlib import sha256
 from uuid import UUID, uuid7
 
 from app.repositories.documents import Contradiction, DocumentStore, Finder, Side
-from app.repositories.index import Choice, Found, Index
+from app.repositories.index import Choice, Document, Found, Index
 from app.services.readers import as_number
 from app.services.retrieval import STOP_WORDS, Retrieval, changed_at, stem, stems
 
@@ -203,6 +203,24 @@ class Contradictions:
                 if item := _compare(one, passages, projects, "answering"):
                     found[item.key] = item
         return await self.keep([*found.values()])
+
+    async def against(self, text: str) -> list[Side]:
+        """List what documents say against a statement that is not from a document."""
+        document = Document(UUID(int=0), "", "", "text", 0, 0)
+        passage = Found(0, UUID(int=0), 0, "", "", text, "", document)
+        choice, found = await self._retrieval.choice(), list[Found]()
+        ones = [*statements(passage)]
+        for one in ones:
+            found += await asyncio.to_thread(self._index.in_text, one.words, choice, 30)
+        there = await self._retrieval.allowed(found)
+        projects = await asyncio.to_thread(self._projects, choice) if there else {}
+        return [
+            _side(other, two.quote, two.shown)
+            for one in ones
+            for other in there
+            for two in statements(other)
+            if is_other(one, two) and is_about_same(one, two, projects)
+        ]
 
     async def keep(self, found: Sequence[Contradiction]) -> list[Contradiction]:
         """Save them, and return them with what the user has decided before."""

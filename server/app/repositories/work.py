@@ -19,7 +19,7 @@ from app.core.records import Priority, Reminder, load_record
 from app.models.tables import JobRow, RecordRow, ScheduleRow, UploadRow
 from app.repositories.records import NotFoundError
 
-type JobKind = Literal["reminder", "briefing", "import", "index"]
+type JobKind = Literal["reminder", "briefing", "import", "index", "run"]
 type JobStatus = Literal["waiting", "running", "retrying", "done", "failed", "cancelled", "dropped"]
 type UploadStatus = Literal["uploading", "sent", "blocked"]
 

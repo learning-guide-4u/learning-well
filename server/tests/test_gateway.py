@@ -444,6 +444,16 @@ def test_a_key_with_an_address_of_its_own(settings: SettingsStore, fakes: FakeMo
     assert wrong.ready() == [] and "https://" in wrong.problem()
 
 
+def test_an_address_that_cannot_be_reached(settings: SettingsStore, fakes: FakeModels) -> None:
+    lines = {"LLM_API_KEY": "FAKE", "LLM_BASE_URL": "http://127.0.0.1:9/v1", "LLM_MODEL": "a"}
+
+    async def work(gateway: Gateway) -> str:
+        gateway.maker = make_model
+        return await gateway.test((await gateway.order())[0])
+
+    assert "VPN" in run(settings, fakes, work, lines)
+
+
 def test_langchain_reports_to_nobody() -> None:
     from langsmith.utils import tracing_is_enabled
 

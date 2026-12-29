@@ -21,7 +21,7 @@ The kinds of records are defined in `core/records.py`, and all of them share one
 new kind therefore needs no change to the database (see [shared terms](shared-terms.md)).
 
 To change the structure itself, change `models/tables.py` and add the next file in `migrations`, such as
-`step_0010_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
+`step_0011_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
 runs the missing steps. A test checks that the steps and the tables agree. With the first step after a
 release, set `PREVIOUS_RELEASE` in `core/database.py` to the last step of that release, because
 `undo-upgrade` goes back to it.
@@ -50,6 +50,18 @@ the call has no fallback and no cost.
 - **The index:** if its structure changes, raise its version in `repositories/index.py`. Lumi then builds it anew.
 - **Before anything is shown,** ask `Retrieval.choice` or `Retrieval.allowed`. They leave out what Lumi may not use now.
 - **Tests** use the folder from `tests/sample_documents.py`, and invented meanings in place of the real model.
+
+### Working with assistants in steps
+
+- **A new assistant** is a class with `build`, `result`, `lines` and `keep`, as `Recipe` in `services/runs.py` describes.
+  Add it to the recipes in `main.py`, and its name to `RunKind`.
+- **A step** is a function that gets what the steps before it made, and returns something that can be saved as JSON.
+  Make it with `flow.node`: `needs` are results without which it cannot work, `uses` are those it takes if they are there.
+- **What a step changes outside the run** must have an id that is always the same, because a step can run again after a
+  crash. Do nothing outside if `flow.run.is_main` is false, but wait for `keep`.
+- **Ask a model** only with `step.ask`. Put texts of other people between lines with `data`, and check everything that
+  comes back.
+- **The key of a step** is saved. If it is renamed, older runs cannot be resumed at it.
 
 ### Adding a kind of job
 

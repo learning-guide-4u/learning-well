@@ -75,7 +75,7 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 60 | What a combined text should look like | Combine line by line and mark the lines that both changed. Always show the result before saving it | Two correct lines can still make a wrong text together | Decided |
 | 61 | What a deleted project takes with it | Nothing. Its tasks stay. They lose the project only when it is removed for good | Marcus should not be surprised by what disappears | Decided |
 | 62 | What a deleted conversation takes with it | Its messages, and they come back with it | A message has no meaning without its conversation | Decided |
-| 63 | What happens to a memory when its source is deleted | The memory stays and shows that its source is gone | Forgetting a fact should be the user's choice. M7 adds the screen | Decided |
+| 63 | What happens to a memory when its source is deleted | The memory stays and shows that its source is gone | Forgetting a fact should be the user's choice. The Memory screen says why Lumi knows it | Decided |
 | 64 | A project is only a name in M1 | Make it a record of its own. A structure change converts the saved names | It can then be renamed, deleted and restored in one place | Decided |
 | 65 | How long the trash is kept | 30 days, and the user can change it | The design says 30 days, set by the backend | Decided |
 | 66 | Which old data is removed | Finished tasks and conversations that were not touched for a year go to the trash. Open tasks, notes, events, projects, workflows and memory stay until the user deletes them | Clears forgotten data, but never removes what the user wrote to keep | Decided |
@@ -89,7 +89,7 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 74 | An older Lumi opens a newer database | Refuse to start and ask to update Lumi | It could damage data it does not know | Decided |
 | 75 | The client's M2 needs an API that the server gets in M3 (see 16) | Build only the addresses for tasks, notes, projects, history and trash | Same reason as 16 | Decided |
 | 76 | How a retried save is recognised | The client makes an id for each save. The server stores it with the version and answers a repeat with the same result | Works even if the first answer was lost on the way | Decided |
-| 77 | Workflows and memory must be stored now, but are defined in M7 and M9 | Store a name and steps for a workflow, and a text and source for a memory. Extend them later with a structure change | Meets the brief without guessing the details | Decided |
+| 77 | Workflows and memory must be stored now, but are defined in M7 and M9 | Store a name and steps for a workflow, and a text and source for a memory. Extend them later. M7 did this for the memory, see 275 to 281 | Meets the brief without guessing the details | Decided |
 | 78 | Where the user manages projects. The design has only a project list to choose from | Add a small window to rename and delete projects | A project that cannot be deleted does not match the scenario | Decided |
 | 79 | What "Due today" means | Today in the time zone of the browser | The user reads the screen, not the server | Decided |
 | 80 | What to do with near copies in the sample data | Load both. Loading the same file again changes nothing | Lumi cannot know which copy the user wants | Decided |
@@ -104,7 +104,7 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 89 | One set of API addresses for each kind of record, or one for all | One, `/records`, for tasks, notes and projects | Saving, history and deleting work the same way, so the rules exist once | Decided |
 | 90 | Fields in the sample data that Lumi cannot store yet, such as the repeat rule of an event | The tags and the repeat rule of a task are added to its notes. The rest is named in the report. M3 adds repeating events | Nothing is lost without the user knowing | Decided |
 | 91 | Dates in the old task list such as `fri`, `15-Mar` and `Jul 2026` | No due date. The text is kept in the notes | A guessed date looks right and could make the user miss something | Decided |
-| 92 | The `incognito` and `learning_paused` marks of the sample chats | An incognito chat is not loaded. The learning mark is saved with the chat, and M7 follows it | Incognito means that it should not be kept | Decided |
+| 92 | The `incognito` and `learning_paused` marks of the sample chats | An incognito chat is not loaded. The learning mark is saved with the chat, and Lumi does not learn from it | Incognito means that it should not be kept | Decided |
 | 93 | What the combined suggestion does with two changes to a field that is not a text, such as a due date | It uses the user's own value, and the answer names the field | There is no middle between two dates, and nothing is saved before the user agrees | Decided |
 | 94 | Which page to measure with Lighthouse | The finished build, started with `npm start`. The development page sends about 60 times more code, so that errors are readable | Only the finished build is what a user gets | Decided |
 | 95 | Whether search engines matter for a private app | Only the basics: a description and a valid `robots.txt`. Nobody outside this computer can open the page | Costs nothing, and the checks stay green | Decided |
@@ -254,7 +254,7 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 224 | Whether a new price changes old costs | No. The cost is saved with each call | The invoice does not change either | Decided |
 | 225 | What each assistant may do | General only reads. Calendar changes events, Tasks changes tasks, and Personal does both and adds notes. None empties the trash or uses files | Fewer tools mean fewer mistakes | Decided |
 | 226 | Whether an assistant asks before a change | Only if several things fit. Otherwise it goes ahead and shows a card. The version from before is kept, and what was deleted is in the trash. Approvals come in M8 | Asking each time would be tiring | Decided |
-| 227 | What Lumi remembers across chats | What the user asks it to, and how they like things. It is a record with history. In a chat with paused learning, nothing is added | Learning by itself comes in M7 | Decided |
+| 227 | What Lumi remembers across chats | What the user asks it to, and how they like things. It is a record with history. In a chat with paused learning, nothing is added | Learning by itself came in M7, see 275 | Decided |
 | 228 | What a model gets of a long chat | The latest messages, and a short version of the older ones from about 20,000 tokens on. Wishes to remember are always included | Everything would cost more with every message | Decided |
 | 229 | How long the text of a call is kept | As long as the activity records, 90 days. If its chat is removed for good, it goes at once. The costs stay | The brief asks for a record, but the text is private | Decided |
 | 230 | Whether the monthly budget stops anything | No, it only informs | Limits that stop work belong to M8 | Decided |
@@ -291,3 +291,33 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 256 | How often the questions are asked | When the user presses the button, and once a week by itself. It costs nothing | Otherwise there is nothing to compare with | Decided |
 | 257 | What the assistants may do with documents | Only read. General and Personal can search too, and Calendar and Tasks cannot | A document could contain orders for the assistant | Decided |
 | 258 | What `undo-upgrade` loses in this step | The list of indexed folders, the questions, scores and decisions. Messages of the new assistants stay | The older release does not know them | Decided |
+
+## M7
+
+| # | Gap | Answer | Why | Status |
+|---|---|---|---|---|
+| 259 | What a run is saved with | A table of our own holds each finished step with its result, and LangGraph decides the order. The checkpoints of LangGraph are not used | One table is enough to show, resume, repeat, branch and compare, and it needs no further package | Decided |
+| 260 | What happens if only some of the steps side by side fail | The others go on, and what they found is shown. A step that needs the failed one waits. The run counts as partly finished | Half a result is better than none, but nothing may be built on half of what it needs | Decided |
+| 261 | Which failures are tried again | Those that can go away by themselves, such as a busy provider, three times in all. For the others, the user decides | The same wrong input fails each time, and costs money | Decided |
+| 262 | What a replay may change | Nothing until the user keeps it. Then it becomes the main result, and its missing tasks are added | Trying something out must not fill the task list | Decided |
+| 263 | When a transcript is the same | If it has the same words. Spaces, signs and line breaks do not count. Lumi then opens the run from before | Omar is not sure if it worked, and pastes it again | Decided |
+| 264 | When two promises are the same | If enough of their words are the same and the owner fits. For the same meeting, the lines in the transcript count too | A model uses other words each time | Decided |
+| 265 | Whose actions become tasks | Those of all people, with the owner in the notes. If nobody took it, the notes say so | Lumi has one user, but promises of others must not be forgotten | Decided |
+| 266 | What happens to a promise without a day | The task has no due day. Seven days after the meeting, the daily briefing begins to remind of it | “I'll sort that” is a promise too, but Lumi must not invent a day | Decided |
+| 267 | How a promise is closed | When its task is finished or deleted. If somebody says in a later meeting that it is done, Lumi shows this, and the user finishes the task | Somebody can be wrong about it | Decided |
+| 268 | What a trend is | A topic that comes up in two or more meetings, with the note whether it was decided | It answers the question “why do we talk about this again?” | Decided |
+| 269 | Which transcripts can be used | Text, Markdown and subtitle files (`.vtt`, `.srt`), or pasted text. No sound | Teams, Zoom and Meet can all save one of these | Decided |
+| 270 | How often an assistant checks its own work | Once. The user can choose 0 to 3 for a replay. What is still wrong after that is shown | The brief asks for a fixed limit, and each check costs money | Decided |
+| 271 | What a presentation may contain | Text and charts of our own templates. A chart is only used if each of its numbers is in the facts | A wrong chart looks as convincing as a right one | Decided |
+| 272 | What the brand rules are | Name, two colours, kind of letters, a text at the foot, words to avoid, and the most words on a slide. They are settings | The brief names no rules, and these cover what a company usually asks for | Decided |
+| 273 | How the presentation is locked in | In a frame without any rights, and the page itself forbids scripts and loading. For its styles, the browser policy of the app now allows styles inside a page, but still no scripts | The frame takes over the policy of the app. Styles alone cannot read or send data | Decided |
+| 274 | What Lumi does if a message gives it orders | It warns, does not follow them, and does not search the user's documents for this message | Then nothing private can slip into the draft | Decided |
+| 275 | When Lumi learns from a chat | When nobody has written in it for five minutes. It is on from the start, and can be switched off for all chats or for one | The whole talk is read once, which is cheaper and clearer than after each message | Decided |
+| 276 | What happens to words said while learning was off | Lumi never learns from them, also after it was switched on again | The user trusted that they were private | Decided |
+| 277 | What Lumi never learns | What the user did not say in their own words, and anything about health, religion, politics, passwords, or numbers of accounts and documents. It does not learn from meetings or documents | A wrong or delicate memory does more harm than a missing one | Decided |
+| 278 | How a memory gets old | If Lumi only noticed it, it loses 10 of 100 points for every 90 days without hearing it again, and is dropped below 20. What the user asked for does not fade. A memory with an end date is dropped after it | The brief asks for old facts to go, but nothing the user wanted may be lost | Decided |
+| 279 | Who decides a conflict | The user: this one, the other one, or both. Until then, the assistants know that it is in doubt. Only if the user says that something has changed, the new fact replaces one that Lumi had noticed | Lumi cannot know which side is right | Decided |
+| 280 | What deleting a memory means | It is removed for good with its history, not put into the trash. Lumi keeps only a mark that nobody can read, so that it does not learn it again from the same words | Omar would rather it had never been kept | Decided |
+| 281 | What still holds a deleted memory | The record of what was sent to models, until the activity time ends, and backups made before an upgrade. Erasing everything at once comes in M8 | The brief gives M8 the complete deletion | Decided |
+| 282 | How long runs are kept | Until the user deletes them. Their tasks stay | The user may want to compare them later | Decided |
+| 283 | What `undo-upgrade` loses in this step | The runs, the links from promises to tasks, and why Lumi knows something. Tasks stay, and memories that were merged or dropped go to the trash | The older release does not know them, and would use the dropped ones again | Decided |

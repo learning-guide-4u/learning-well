@@ -42,6 +42,7 @@ type Failure = Literal[
     "refused",
 ]
 
+_COLOR = r"^#[0-9a-fA-F]{6}$"
 _LOCAL_ORIGIN = re.compile(r"https?://(?:127\.0\.0\.1|localhost)(?::\d{1,5})?")
 
 
@@ -88,6 +89,18 @@ class Settings(BaseModel):
     """When the messages of a chat are longer than this, the older ones are summed up."""
     monthly_budget_usd: int = Field(default=0, ge=0, le=100_000)
     """Shown beside the costs of the month. 0 means that there is none."""
+    learn_from_chats: bool = True
+    """Lumi looks for lasting facts about the user when a chat has been quiet for a while."""
+    brand_name: str = Field(default="", max_length=60)
+    """The brand rules are for presentations. The name stands on each slide."""
+    brand_color: str = Field(default="#0b6e69", pattern=_COLOR)
+    brand_accent: str = Field(default="#c2571a", pattern=_COLOR)
+    brand_font: Literal["sans", "serif", "mono"] = "sans"
+    brand_footer: str = Field(default="", max_length=120)
+    brand_avoid: tuple[str, ...] = ()
+    """Words that must not be on a slide."""
+    brand_most_words: int = Field(default=60, ge=10, le=200)
+    """The most words on one slide."""
     allowed_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
 
     @field_validator("log_level", mode="before")
@@ -95,11 +108,13 @@ class Settings(BaseModel):
     def ignore_case(cls, value: object) -> object:
         return value.lower() if isinstance(value, str) else value
 
-    @field_validator("allowed_origins", "paused_jobs", mode="before")
+    @field_validator("allowed_origins", "paused_jobs", "brand_avoid", mode="before")
     @classmethod
     def split_text(cls, value: object) -> object:
         """Accept a comma-separated list, because the environment only holds text."""
-        return [part.strip() for part in value.split(",")] if isinstance(value, str) else value
+        if not isinstance(value, str):
+            return value
+        return [part.strip() for part in value.split(",") if part.strip()]
 
     @field_validator("allowed_origins")
     @classmethod

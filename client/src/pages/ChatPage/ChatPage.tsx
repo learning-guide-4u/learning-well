@@ -5,6 +5,7 @@ import {
   useContinueReplyMutation,
   useGetChatsQuery,
   useGetMessagesQuery,
+  usePauseLearningMutation,
   useSendMessageMutation,
   useStopReplyMutation,
 } from '@/api/workApi';
@@ -68,6 +69,7 @@ export default function ChatPage() {
   const isOffline = useAppSelector(selectConnectionStatus) === 'unreachable';
   const { data } = useGetMessagesQuery({ chatId: chatId ?? '' }, { skip: !chatId });
   const [sendMessage] = useSendMessageMutation();
+  const [pauseLearning] = usePauseLearningMutation();
   const [stopReply, { isLoading: isStopping }] = useStopReplyMutation();
   const toast = useToast();
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
@@ -90,6 +92,11 @@ export default function ChatPage() {
   async function stop(id: string) {
     const result = await saveWithRetry(() => stopReply(id));
     if ('failure' in result) toast({ tone: 'error', text: `Not stopped. ${result.failure.title}` });
+  }
+
+  async function learn(isPaused: boolean) {
+    const result = await saveWithRetry(() => pauseLearning({ chatId: chatId ?? '', isPaused }));
+    if ('failure' in result) toast({ tone: 'error', text: `Not saved. ${result.failure.title}` });
   }
 
   const isSaved = data?.messages.some(({ id }) => id === outgoing?.saveId);
@@ -138,6 +145,17 @@ export default function ChatPage() {
                 onChange={(name) => setChoice({ chatId, assistant: name })}
               />
               <p role="status">{ASSISTANTS[assistant]}</p>
+              {data && (
+                <label title="What you say here meanwhile is never learned later, either.">
+                  <input
+                    type="checkbox"
+                    checked={!data.learning_paused}
+                    disabled={isOffline}
+                    onChange={(event) => void learn(!event.target.checked)}
+                  />{' '}
+                  Learn about me from this chat
+                </label>
+              )}
             </div>
           }
           draftName={`chat.${chatId ?? 'new'}`}

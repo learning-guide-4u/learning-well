@@ -6,6 +6,7 @@ interface Field {
   options?: string[];
   /** The allowed range of a whole number. */
   range?: [number, number];
+  isOptional?: boolean;
   /** Shows a path in letters of equal width. */
   isPath?: boolean;
 }
@@ -58,6 +59,26 @@ const FIELDS: Record<string, Field> = {
     range: [0, 100_000],
     help: 'Shown on the Usage & cost screen. It does not stop anything. 0 means none.',
   },
+  learn_from_chats: {
+    label: 'Learn about you from chats',
+    options: ['true', 'false'],
+    help: 'Lumi looks for lasting facts when a chat has been quiet for 5 minutes. See the Memory screen.',
+  },
+  brand_name: {
+    label: 'Slides: name of your brand',
+    isOptional: true,
+    help: 'Stands at the foot of each slide.',
+  },
+  brand_color: { label: 'Slides: main colour', help: 'Such as #0b6e69.' },
+  brand_accent: { label: 'Slides: second colour', help: 'For marks and highlights.' },
+  brand_font: { label: 'Slides: kind of letters', options: ['sans', 'serif', 'mono'] },
+  brand_footer: { label: 'Slides: text at the foot', isOptional: true },
+  brand_avoid: {
+    label: 'Slides: words to avoid',
+    isOptional: true,
+    help: 'Separated by commas.',
+  },
+  brand_most_words: { label: 'Slides: most words on one slide', range: [10, 200] },
   api_port: { label: 'API port', range: [1024, 65535] },
   data_folder: {
     label: 'Data folder',
@@ -82,14 +103,15 @@ export function toText(value: SettingValue): string {
 /** Turns typed text into the kind of value the setting has. */
 export function fromText(text: string, setting: Setting): SettingValue {
   const typed = text.trim();
-  if (Array.isArray(setting.value)) return typed.split(',').map((part) => part.trim());
+  if (typeof setting.value === 'boolean') return typed === 'true';
+  if (Array.isArray(setting.value)) return typed ? typed.split(',').map((part) => part.trim()) : [];
   return typeof setting.value === 'number' ? Number(typed) : typed;
 }
 
 /** Returns what is wrong with the text, or undefined. The backend checks everything again. */
 export function checkText(text: string, setting: Setting): string | undefined {
-  const { range } = describeSetting(setting.name);
-  if (!text.trim()) return 'Enter a value';
+  const { range, isOptional } = describeSetting(setting.name);
+  if (!text.trim()) return isOptional ? undefined : 'Enter a value';
   if (typeof setting.value !== 'number') return undefined;
   const [min, max] = range ?? [-Infinity, Infinity];
   const isValid = /^\d+$/.test(text.trim()) && Number(text) >= min && Number(text) <= max;

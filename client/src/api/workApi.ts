@@ -78,6 +78,15 @@ export const workApi = lumiApi.injectEndpoints({
       }),
       providesTags: ['Messages'],
     }),
+    /** While it is paused, Lumi learns nothing about the user from this chat. */
+    pauseLearning: build.mutation<void, { chatId: string; isPaused: boolean }>({
+      query: ({ chatId, isPaused }) => ({
+        path: `${V1}/chats/${chatId}`,
+        method: 'PATCH',
+        body: { learning_paused: isPaused },
+      }),
+      invalidatesTags: (_, error) => (error ? [] : ['Messages']),
+    }),
     sendMessage: build.mutation<
       { message: Message; reply: Message },
       { saveId: string; chatId: string | null; text: string; assistant: Assistant }
@@ -115,6 +124,7 @@ export const {
   useRemoveUploadMutation,
   useGetChatsQuery,
   useGetMessagesQuery,
+  usePauseLearningMutation,
   useSendMessageMutation,
   useStopReplyMutation,
   useContinueReplyMutation,

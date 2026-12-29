@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
+import errorImage from '@/assets/illustrations/ill-error.svg';
 import { Button } from '@/components/atoms/Button/Button';
 import { Icon } from '@/components/atoms/Icon/Icon';
+import { toFailure } from '@/utils/saveWithRetry';
 import styles from './ListState.module.scss';
 
 interface ListStateProps {
@@ -58,5 +60,30 @@ export function ListNotice({ icon, onRefresh, children }: ListNoticeProps) {
         </Button>
       )}
     </div>
+  );
+}
+
+interface NotLoadedProps {
+  title: string;
+  error: unknown;
+  onRetry: () => unknown;
+}
+
+/** A list or a page that could not be loaded, with the reason. */
+export function NotLoaded({ title, error, onRetry }: NotLoadedProps) {
+  const failure = toFailure(error);
+  return (
+    <ListState
+      isProblem
+      image={errorImage}
+      title={title}
+      action={
+        <Button variant="secondary" icon="refresh-cw" onClick={() => void onRetry()}>
+          Try again
+        </Button>
+      }
+    >
+      {failure.title} {failure.message}
+    </ListState>
   );
 }

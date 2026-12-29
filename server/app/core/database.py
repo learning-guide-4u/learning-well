@@ -31,7 +31,7 @@ from app.core.errors import LumiError
 DATABASE_NAME = "lumi.db"
 BACKUP_FOLDER = "backups"
 MIGRATIONS = Path(__file__).parent.parent / "migrations"
-PREVIOUS_RELEASE = "0008"
+PREVIOUS_RELEASE = "0009"
 """The last step of the release before this one. Lumi can go back to it."""
 MOST_REUSED = 50
 

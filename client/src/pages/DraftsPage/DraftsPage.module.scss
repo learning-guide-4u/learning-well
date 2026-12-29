@@ -1,0 +1,157 @@
+.page {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4);
+
+  > [role='status'] {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1099px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-surface);
+  overflow-wrap: anywhere;
+
+  > header,
+  > footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  > header {
+    justify-content: space-between;
+  }
+
+  h2 {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  summary {
+    padding: var(--space-1) 0;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+}
+
+.form,
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.form > button {
+  justify-self: start;
+}
+
+.result > p {
+  color: var(--text-2);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+
+.shield {
+  display: flex;
+  gap: var(--space-2);
+  font-size: 12.5px;
+  line-height: 19px;
+
+  > span {
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+}
+
+.frame {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: #fff;
+
+  &:fullscreen {
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+
+  div {
+    display: grid;
+    min-width: 0;
+  }
+
+  div span {
+    color: var(--text-2);
+  }
+}
+
+.warnings {
+  padding: 10px 14px;
+  border-radius: var(--radius-xl);
+  background: var(--error-soft);
+  color: var(--error-text);
+
+  ul {
+    padding-left: var(--space-5);
+  }
+
+  q {
+    font-style: italic;
+  }
+}
+
+.letter {
+  white-space: pre-line;
+}
+
+.draft {
+  display: grid;
+  gap: var(--space-2);
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--bg-sunken);
+}

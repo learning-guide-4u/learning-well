@@ -16,3 +16,8 @@ export function TextInput({ trailing, isPath = false, ...input }: TextInputProps
     </div>
   );
 }
+
+/** A box for several lines. The user can make it taller. */
+export function TextArea(props: ComponentProps<'textarea'>) {
+  return <textarea rows={4} {...props} className={styles.area} />;
+}
