@@ -1,12 +1,37 @@
+@use '@/styles/screens';
+
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 344px;
+  grid-template-rows: minmax(0, 1fr);
   align-items: start;
   gap: 16px;
+  min-height: 420px;
+
+  @include screens.fill-screen(1 1 0);
+
+  /* The calendar and the event beside it scroll on their own. */
+  > * {
+    max-height: 100%;
+    overflow-y: auto;
+  }
+
+  > .calendar {
+    height: 100%;
+  }
+}
+
+.alone {
+  display: flex;
+  flex-direction: column;
+
+  @include screens.fill-screen;
 }
 
 .calendar {
-  display: grid;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
 }

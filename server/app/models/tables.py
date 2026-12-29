@@ -79,6 +79,78 @@ class HookMessageRow(Base):
     content: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
+class JobRow(Base):
+    """One piece of work in the background, waiting, under way or finished."""
+
+    __tablename__ = "jobs"
+    __table_args__ = (Index("jobs_by_turn", "status", "rank"),)
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+    title: Mapped[str]
+    priority: Mapped[str]
+    rank: Mapped[int]
+    """The lowest number goes first. It is made from the time and the priority."""
+    status: Mapped[str]
+    due_at: Mapped[str]
+    next_try_at: Mapped[str]
+    tries: Mapped[int]
+    done: Mapped[int]
+    total: Mapped[int]
+    """How many parts there are, or 0 if nobody knows yet."""
+    note: Mapped[str]
+    """What it is doing, what came out, or why it failed."""
+    missed: Mapped[str]
+    """Empty, or what happened because Lumi was off: late, merged or dropped."""
+    times: Mapped[int]
+    """How many times of a reminder this one job stands for."""
+    seen: Mapped[bool]
+    reminder_id: Mapped[str | None] = mapped_column(
+        ForeignKey("records.id", ondelete="SET NULL"), index=True
+    )
+    key: Mapped[str | None] = mapped_column(unique=True)
+    """Names the reason for the job, so that the same reason never makes two."""
+    content: Mapped[dict[str, Any]] = mapped_column(JSON)
+    created_at: Mapped[str]
+    started_at: Mapped[str | None]
+    finished_at: Mapped[str | None]
+
+
+class ScheduleRow(Base):
+    """When a reminder is due next. It is worked out again when the record changes."""
+
+    __tablename__ = "schedules"
+
+    record_id: Mapped[str] = mapped_column(
+        ForeignKey("records.id", ondelete="CASCADE"), primary_key=True
+    )
+    version: Mapped[int]
+    """The version of the record that was used, or 0 while the record is in the trash."""
+    rule: Mapped[str]
+    zone: Mapped[str]
+    next_at: Mapped[str | None] = mapped_column(index=True)
+    last_day: Mapped[str | None]
+    """The last day on which a briefing was due, so that a trip cannot bring a second one."""
+
+
+class UploadRow(Base):
+    """A file that the user sends in pieces."""
+
+    __tablename__ = "uploads"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    size: Mapped[int]
+    stamp: Mapped[int]
+    """When the file was last changed. The same name, size and stamp mean the same file."""
+    received: Mapped[int]
+    status: Mapped[str]
+    note: Mapped[str]
+    job_id: Mapped[str | None]
+    created_at: Mapped[str]
+    updated_at: Mapped[str]
+
+
 class VersionRow(Base):
     """A full copy of one version of a record, including the current one."""
 

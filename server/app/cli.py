@@ -10,6 +10,7 @@ import sys
 import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
+from types import FrameType
 from urllib.parse import urlencode, urlsplit
 
 import uvicorn
@@ -93,18 +94,30 @@ def run(home: Path, overrides: dict[str, str]) -> None:
     llm_key_present = has_llm_key(environment)
     if not llm_key_present:
         logger.warning(
-            "The LLM key is missing, so chats will not work. Add %s to %s and restart Lumi.",
+            "The LLM key is missing, so a chat only searches your notes and tasks. "
+            "Add %s to %s and restart Lumi.",
             " or ".join(LLM_KEY_VARIABLES),
             home / ".env",
         )
     # Requests are recorded by Lumi itself, so the web server does not log them.
-    uvicorn.run(
-        create_app(store, api_token, llm_key_present),
+    app = create_app(store, api_token, llm_key_present)
+    config = uvicorn.Config(
+        app,
         host=HOST,
         port=settings.api_port,
         log_config=None,
         access_log=False,
+        timeout_graceful_shutdown=2,
     )
+    LumiServer(config).run()
+
+
+class LumiServer(uvicorn.Server):
+    """Ends the live feed and the open replies first, so that stopping Lumi is quick."""
+
+    def handle_exit(self, sig: int, frame: FrameType | None) -> None:
+        self.config.app.state.end_streams()  # type: ignore[union-attr]
+        super().handle_exit(sig, frame)
 
 
 def require_free_port(port: int) -> None:

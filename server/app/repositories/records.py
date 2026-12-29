@@ -4,7 +4,7 @@ Each save makes a new version and keeps the old ones. A caller names the version
 that a change made by someone else in the meantime is noticed and never overwritten.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from difflib import SequenceMatcher
@@ -459,6 +459,51 @@ class RecordStore:
             )
             records = [load_record(content) for content in rows]
         return [record for record in records if isinstance(record, Event)]
+
+    async def reuse[T](self, key: Hashable, work_out: Callable[[], Awaitable[T]]) -> T:
+        """Work something out only if records have changed since the last time."""
+        return await self._database.reuse(key, work_out)
+
+    async def conversations(self, offset: int, limit: int) -> tuple[list[DatedRecord], int]:
+        """List the chats with the time of their last message, newest first, and count them all."""
+        message = aliased(RecordRow)
+        last = (
+            select(func.max(message.created_at))
+            .where(message.parent_id == RecordRow.id)
+            .scalar_subquery()
+        )
+        used = func.coalesce(last, RecordRow.created_at)
+        chosen = (RecordRow.kind == "conversation", RecordRow.deleted_at.is_(None))
+        async with self._database.read() as session:
+            total = await session.scalar(select(func.count(RecordRow.id)).where(*chosen))
+            rows = await session.execute(
+                select(RecordRow.content, used)
+                .where(*chosen)
+                .order_by(used.desc(), RecordRow.id.desc())
+                .offset(offset)
+                .limit(limit)
+            )
+            return [DatedRecord(load_record(content), _time(at)) for content, at in rows], (
+                total or 0
+            )
+
+    async def messages(
+        self, conversation_id: UUID, limit: int, before: UUID | None = None
+    ) -> list[Message]:
+        """List the newest messages of a chat, oldest first, or those before a message."""
+        async with self._database.read() as session:
+            await _find(session, conversation_id)
+            chosen = select(RecordRow.content).where(
+                RecordRow.kind == "message",
+                RecordRow.parent_id == str(conversation_id),
+                RecordRow.deleted_at.is_(None),
+            )
+            if before:
+                last = await _find(session, before)
+                chosen = chosen.where(RecordRow.created_at < last.created_at)
+            newest = chosen.order_by(RecordRow.created_at.desc(), RecordRow.id.desc()).limit(limit)
+            records = [load_record(content) for content in await session.scalars(newest)]
+        return [record for record in records if isinstance(record, Message)][::-1]
 
     async def find(self, query: Query) -> Page:
         """List or search records, without what is in the trash."""

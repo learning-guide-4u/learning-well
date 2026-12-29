@@ -8,6 +8,8 @@ export interface NavItem {
   path: string;
   label: string;
   icon: string;
+  /** How many things go on there now. */
+  badge?: number;
 }
 
 /** Groups are divided by lines. */
@@ -20,7 +22,7 @@ export function NavRail({ groups }: { groups: NavItem[][] }) {
       </div>
       {groups.map((group) => (
         <ul key={group[0]?.path}>
-          {group.map(({ path, label, icon }) => (
+          {group.map(({ path, label, icon, badge = 0 }) => (
             <li key={path}>
               <NavLink
                 to={path}
@@ -30,6 +32,12 @@ export function NavRail({ groups }: { groups: NavItem[][] }) {
               >
                 <Icon name={icon} size={17} />
                 <span className={styles.label}>{label}</span>
+                {badge > 0 && (
+                  <span className={styles.badge}>
+                    {badge}
+                    <span className="visually-hidden"> active</span>
+                  </span>
+                )}
               </NavLink>
             </li>
           ))}

@@ -8,6 +8,7 @@ import re
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
+from functools import cache
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid5, uuid7
 from zoneinfo import ZoneInfo, available_timezones
@@ -49,8 +50,14 @@ def _require_visible_text(value: str) -> str:
     return value
 
 
+@cache
+def known_zones() -> frozenset[str]:
+    """The names of all time zones. Python reads them from the disk, so once is enough."""
+    return frozenset(available_timezones())
+
+
 def _require_known_zone(value: str) -> str:
-    if value not in available_timezones():
+    if value not in known_zones():
         raise ValueError("Use a time zone name such as Asia/Kolkata or Europe/Zurich")
     return value
 
@@ -283,6 +290,8 @@ class Message(Record):
     conversation_id: UUID
     role: Role
     text: Text
+    state: Literal["complete", "stopped", "incomplete"] = "complete"
+    """A reply is incomplete until its last word is saved, so half a reply never looks finished."""
 
 
 class Project(Record):
@@ -290,6 +299,29 @@ class Project(Record):
 
     kind: Literal["project"] = "project"
     title: Title
+
+
+class Reminder(Record):
+    """Something that Lumi does at a time, such as ringing. It repeats in the way an event does."""
+
+    kind: Literal["reminder"] = "reminder"
+    title: Title
+    what: Literal["reminder", "briefing"] = "reminder"
+    start: Moment
+    """The first time. Repeats follow the clock of this zone. A briefing follows the user."""
+    repeat: Repeat | None = None
+    missed: Literal["late", "merge", "drop"] = "late"
+    """What happens to times that passed while Lumi was off: each one late, all as one, or none."""
+    is_on: bool = True
+
+    @model_validator(mode="after")
+    def check_repeat(self) -> Reminder:
+        self.as_event()
+        return self
+
+    def as_event(self) -> Event:
+        """An event at the same times, so that core/repeats.py can work them out."""
+        return Event(title=self.title, start=self.start, end=self.start, repeat=self.repeat)
 
 
 class Workflow(Record):
@@ -315,6 +347,7 @@ RECORD_TYPES: dict[str, type[Record]] = {
     "conversation": Conversation,
     "message": Message,
     "project": Project,
+    "reminder": Reminder,
     "workflow": Workflow,
     "memory": Memory,
 }
@@ -336,6 +369,8 @@ def _use_project_id(task: dict[str, Any]) -> dict[str, Any]:
 UPGRADES["task"].append(_use_project_id)
 # Format 2 of an event added the repeat, the exceptions, the place and more. All may be missing.
 UPGRADES["event"].append(lambda event: event)
+# Format 2 of a message added its state.
+UPGRADES["message"].append(lambda message: message)
 
 
 def save_record(record: Record) -> dict[str, Any]:

@@ -1,5 +1,6 @@
 import { Suspense, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
+import { useMarkSeenMutation } from '@/api/workApi';
 import type { Tone } from '@/components/atoms/Pill/Pill';
 import { Button } from '@/components/atoms/Button/Button';
 import { Banner, type Problem } from '@/components/molecules/Banner/Banner';
@@ -7,11 +8,14 @@ import type { NavItem } from '@/components/organisms/NavRail/NavRail';
 import { StatusMenu } from '@/components/organisms/StatusMenu/StatusMenu';
 import { Toaster } from '@/components/organisms/Toaster/Toaster';
 import { AppShell } from '@/components/templates/AppShell/AppShell';
+import { DueReminders } from '@/components/organisms/DueReminders/DueReminders';
 import { useBackendMonitor } from '@/hooks/useBackendMonitor';
+import { useLiveFeed } from '@/hooks/useLiveFeed';
 import type { ConnectionStatus } from '@/store/connectionSlice';
 import { disconnect, useAppDispatch, useAppSelector } from '@/store/store';
 import { shortAddress } from '@/utils/connection';
 import { formatTime } from '@/utils/formatTime';
+import { saveWithRetry } from '@/utils/saveWithRetry';
 import { describeSetting } from '@/utils/settings';
 import { Shortcuts, type OpenWindow } from './Shortcuts';
 
@@ -19,10 +23,15 @@ import { Shortcuts, type OpenWindow } from './Shortcuts';
 const NAVIGATION: NavItem[][] = [
   [
     { path: '/', label: 'Home', icon: 'sparkles' },
+    { path: '/chat', label: 'Chat', icon: 'message-square' },
     { path: '/tasks', label: 'Tasks', icon: 'list-checks' },
     { path: '/notes', label: 'Notes', icon: 'sticky-note' },
     { path: '/calendar', label: 'Calendar', icon: 'calendar' },
     { path: '/files', label: 'Files', icon: 'folder' },
+  ],
+  [
+    { path: '/reminders', label: 'Reminders', icon: 'bell-ring' },
+    { path: '/jobs', label: 'Jobs', icon: 'timer' },
   ],
   [
     { path: '/trash', label: 'Trash', icon: 'trash-2' },
@@ -46,6 +55,11 @@ export function AppFrame() {
   const { address, reachableSince } = useAppSelector((state) => state.connection);
   const { connection, status, isReady, isChecking, checkNow } = useBackendMonitor();
   const [open, setOpen] = useState<OpenWindow>(null);
+  const { active, unseen } = useLiveFeed();
+  const [markSeen] = useMarkSeenMutation();
+  const navigation = NAVIGATION.map((group) =>
+    group.map((item) => (item.path === '/jobs' ? { ...item, badge: active } : item)),
+  );
   const page = NAVIGATION.flat().find(({ path }) => path === pathname);
 
   const problems: Problem[] = []; // The most serious first.
@@ -86,7 +100,7 @@ export function AppFrame() {
       icon: 'key-round',
       title: 'The LLM key is missing.',
       message:
-        'Add your key to the backend’s .env file and restart it. Chats will not work until then.',
+        'Add your key to the backend’s .env file and restart it. Until then, a chat only searches your notes and tasks.',
       steps: [
         'Open the .env file in the .lumi folder of your home folder.',
         'Add one line with your key, such as OPENAI_API_KEY=… (or ANTHROPIC_API_KEY, GOOGLE_API_KEY).',
@@ -122,7 +136,7 @@ export function AppFrame() {
   return (
     <AppShell
       title={page?.label ?? 'Lumi'}
-      navigation={NAVIGATION}
+      navigation={navigation}
       isReady={isReady}
       search={
         <Button
@@ -148,6 +162,10 @@ export function AppFrame() {
       banner={first && <Banner key={first.id} problem={first} />}
     >
       <Toaster>
+        <DueReminders
+          reminders={unseen}
+          onSeen={({ id }) => void saveWithRetry(() => markSeen(id))}
+        />
         <Suspense>
           <Outlet />
         </Suspense>

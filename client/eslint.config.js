@@ -11,7 +11,7 @@ export default tseslint.config(
   { languageOptions: { globals: globals.browser } },
   {
     // Redux Toolkit uses "void" for a query without input.
-    files: ['src/api/lumiApi.ts'],
+    files: ['src/api/*Api.ts'],
     rules: { '@typescript-eslint/no-invalid-void-type': 'off' },
   },
 );

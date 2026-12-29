@@ -4,8 +4,10 @@ The structure changes in numbered steps, which are the files in app/migrations. 
 remembers its own step, so Lumi knows which steps are still missing.
 """
 
+import asyncio
 import sqlite3
-from collections.abc import AsyncIterator
+from collections import OrderedDict
+from collections.abc import AsyncIterator, Awaitable, Callable, Hashable
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,15 +19,21 @@ from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import URL, Connection, Engine, create_engine, event
 from sqlalchemy.exc import DatabaseError as SqlError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import (
+    AsyncConnection,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
 
 from app.core.errors import LumiError
 
 DATABASE_NAME = "lumi.db"
 BACKUP_FOLDER = "backups"
 MIGRATIONS = Path(__file__).parent.parent / "migrations"
-PREVIOUS_RELEASE = "0003"
+PREVIOUS_RELEASE = "0006"
 """The last step of the release before this one. Lumi can go back to it."""
+MOST_REUSED = 50
 
 
 class DatabaseError(LumiError):
@@ -41,6 +49,9 @@ class Database:
         writing = self._engine.execution_options(writing=True)
         self._readers = async_sessionmaker(self._engine, expire_on_commit=False)
         self._writers = async_sessionmaker(writing, expire_on_commit=False)
+        self._watcher: AsyncConnection | None = None
+        self._watching = asyncio.Lock()
+        self._results: OrderedDict[Hashable, tuple[int, Any]] = OrderedDict()
 
     @asynccontextmanager
     async def read(self) -> AsyncIterator[AsyncSession]:
@@ -53,6 +64,36 @@ class Database:
         async with self._writers.begin() as session:
             yield session
 
+    async def reuse[T](self, key: Hashable, work_out: Callable[[], Awaitable[T]]) -> T:
+        """Return the result of last time, unless anything at all was saved since then.
+
+        SQLite itself counts the changes, also those of another program such as `load-samples`. The
+        number is read before the work, so a change during the work counts as newer.
+        """
+        number = await self._change_number()
+        saved = self._results.get(key)
+        if saved and saved[0] == number:
+            self._results.move_to_end(key)
+            result: T = saved[1]
+            return result
+        result = await work_out()
+        self._results[key] = (number, result)
+        self._results.move_to_end(key)
+        if len(self._results) > MOST_REUSED:
+            self._results.popitem(last=False)
+        return result
+
+    async def _change_number(self) -> int:
+        """The number changes when another connection saves, so this one does nothing else."""
+        async with self._watching:
+            if self._watcher is None:
+                self._watcher = await self._engine.connect()
+            driver = (await self._watcher.get_raw_connection()).driver_connection
+            assert driver is not None
+            async with driver.execute("PRAGMA data_version") as cursor:
+                [number] = await cursor.fetchone()
+            return int(number)
+
     async def forget_deleted(self) -> None:
         """Empty SQLite's side file, which may still hold text that was just deleted."""
         async with self._engine.connect() as connection:
@@ -61,6 +102,8 @@ class Database:
             await driver.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     async def close(self) -> None:
+        if self._watcher:
+            await self._watcher.close()
         await self._engine.dispose()
 
 

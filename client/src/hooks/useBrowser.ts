@@ -23,12 +23,12 @@ export function useSettled<T>(value: T, wait = 250): T {
   return settled;
 }
 
-/** The current time, new every minute. */
-export function useNow(): number {
+/** The current time, new every minute, or more often if needed. */
+export function useNow(every = 60_000): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    const timer = setInterval(() => setNow(Date.now()), every);
     return () => clearInterval(timer);
-  }, []);
+  }, [every]);
   return now;
 }

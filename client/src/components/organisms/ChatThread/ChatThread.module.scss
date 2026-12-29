@@ -1,0 +1,121 @@
+.thread {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.messages {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: 4px 4px var(--space-4);
+}
+
+.user {
+  justify-self: end;
+  max-width: min(640px, 85%);
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px;
+  background: var(--primary-soft);
+}
+
+.reply {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--ai-soft);
+  color: var(--ai-text);
+}
+
+.card {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 640px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px 14px 14px 4px;
+  background: var(--bg-surface);
+}
+
+.broken {
+  border-color: var(--error-text);
+}
+
+.text {
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cursor {
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 2px;
+  background: var(--primary);
+  vertical-align: text-bottom;
+  animation: blink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    animation: none;
+  }
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+
+  p {
+    display: flex;
+    flex: 1 1 180px;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-2);
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+}
+
+.broken .state p {
+  color: var(--error-text);
+}
+
+.more {
+  justify-self: start;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-text);
+  font-weight: 600;
+  font-size: 12.5px;
+  cursor: pointer;
+}

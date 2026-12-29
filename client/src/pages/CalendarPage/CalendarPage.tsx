@@ -86,7 +86,7 @@ export default function CalendarPage() {
   ];
 
   return (
-    <div className={isWide && (base || isNew) ? styles.split : undefined}>
+    <div className={isWide && (base || isNew) ? styles.split : styles.alone}>
       <div className={styles.calendar}>
         <div className={styles.bar}>
           <h2>{title}</h2>

@@ -1,3 +1,5 @@
+@use '@/styles/screens';
+
 .toaster {
   position: fixed;
   z-index: 30;
@@ -13,6 +15,15 @@
 @media (min-width: 1280px) {
   :global(body:has(dialog[open])) .toaster {
     right: 400px;
+  }
+}
+
+/* Above the menu at the bottom */
+@include screens.phone {
+  .toaster {
+    right: 14px;
+    bottom: 66px;
+    max-width: calc(100vw - 28px);
   }
 }
 

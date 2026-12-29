@@ -8,9 +8,17 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo, available_timezones
+from zoneinfo import ZoneInfo
 
-from app.core.records import WEEKDAYS, Moment, RecordError, Repeat, is_in_week, local_day
+from app.core.records import (
+    WEEKDAYS,
+    Moment,
+    RecordError,
+    Repeat,
+    is_in_week,
+    known_zones,
+    local_day,
+)
 
 type Entry = dict[str, Any]
 type Time = Moment | date
@@ -293,7 +301,7 @@ def _time(line: Line, default_zone: str) -> Time:
 
 
 def _zone(name: str) -> str:
-    known = available_timezones()
+    known = known_zones()
     if name in known:
         return name
     if name in OUTLOOK_ZONES:

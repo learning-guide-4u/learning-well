@@ -197,3 +197,36 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 177 | A file that another program changed while it was open here | The user takes the other version or saves their own instead. The two are not compared | Files have no history in Lumi, and most have an editor of their own | Decided |
 | 178 | Where the open folder is kept | In the address of the page, as on the other screens | Back, reload and bookmarks work | Decided |
 | 179 | How far `undo-upgrade` goes back when a release changed the database in several steps | To the last step of the previous release, all at once | The older release cannot read a structure in between | Decided |
+
+## M4
+
+| # | Gap | Answer | Why | Status |
+|---|---|---|---|---|
+| 180 | What closing the window means for a reply that is being written | It ends after 10 seconds without a reader, and is marked as incomplete | The backend cannot tell a closed window from a short loss of the connection, so it waits a moment | Decided |
+| 181 | What a reply looks like after its connection broke off | Lumi reconnects by itself, twice. Then it says that the reply is incomplete, and offers "Retry" and "Continue from here" | Half an answer must never look like a whole one | Decided |
+| 182 | Who answers in a chat before a language model is connected | A small helper that searches the notes and tasks, and says that this is all it can do | Chat can be used and tested now. M5 replaces only this part | Decided |
+| 183 | How many replies one chat can write at a time | One. The user can type the next message meanwhile, but not send it | The answer to the second question may depend on the first | Decided |
+| 184 | How long a message may be | 100,000 characters. Long ones are folded | That is about 40 pages | Decided |
+| 185 | How often a job is tried | Five times, after waits of 10, 20, 40 and 80 seconds. A problem that cannot heal, such as a damaged file, is not tried again | A short problem goes away in this time | Decided |
+| 186 | What happens to a job that gave up | It stays on the "Dead list" with the reason until the user tries it again, or until it is as old as the activity records | Nothing fails silently | Decided |
+| 187 | Whether a job of low priority can wait for ever | No. A step in priority is worth 10 minutes of waiting, so an old job overtakes newer ones | A steady flow of important jobs would block it otherwise | Decided |
+| 188 | Which jobs count for `max_parallel_jobs` | Only imports. Reminders and the briefing take a moment, so they never wait for a place | A reminder that waits for an import would come too late | Decided |
+| 189 | What "Pause new jobs" stops | Imports and the briefing. What runs goes on, and reminders still ring. The pause survives a restart | A forgotten pause must not cost the user an appointment | Decided |
+| 190 | What happens to a reminder that was missed because Lumi was off | The user chooses for each one: late, merged into one, or dropped. The start value is late. At most the last 10 times ring late | Taking a pill twice is wrong, but calling somebody late is fine | Decided |
+| 191 | Which clock a reminder follows | That of the zone in which it was made. It stays at 9:00 there, also when the clocks change | It works like a repeating event | Decided |
+| 192 | Which clock the briefing follows | That of the place where the user is. The browser tells its zone | 07:30 means the user's own morning | Decided |
+| 193 | How late a briefing may come | Until 12:00 of the same day. After that, it is dropped | An old briefing is of no use | Decided |
+| 194 | Who sees a reminder that rang | Every window shows it on every screen until the user chooses "Got it" once. If the user allows it, the computer shows it too while Lumi is hidden | It cannot be overlooked, and nobody is asked for permission without a reason | Decided |
+| 195 | Whether Lumi can remind while it is off | No. It says what was missed when it starts | It does not install a service on the computer | Decided |
+| 196 | Which files can be imported | Text, Markdown, CSV, Word, calendar files, and archives of these. PDF is refused with a hint | Reading PDF needs a library, which is decided in M6 | Decided |
+| 197 | How large an upload may be | 500 MB. An archive may hold 10,000 documents of 10 MB each, and 2 GB in all | Larger than any normal set of notes, and a small file cannot unpack to a huge one | Decided |
+| 198 | How a file is checked | By its content, not by its name. Programs, damaged files, protected archives and Word files with macros are refused with the reason | A name can be wrong on purpose | Decided |
+| 199 | How an upload goes on after the browser was closed | The user adds the same file again, and only the missing part is sent. It is kept for 7 days | A web page may not open a file again by itself | Decided |
+| 200 | What stays after an import was cancelled | What was added until then, and the job says so. Starting it again goes on with the rest | Taking it back could delete a note that the user has changed already | Decided |
+| 201 | Importing the same file twice | Nothing is added twice. A note counts as the same if its file name and its text are the same, so a renamed copy becomes a new note | People do not remember what they imported. The file name becomes the title, and two notes can have the same text on purpose | Decided |
+| 202 | Large documents | From 500 KB they are read in a separate process. Smaller ones are not, because starting the process costs more than it saves | Measured, see the design note | Decided |
+| 203 | How many connections stay open | One for each window that can be seen, and one for all hidden windows together | A browser allows only six to one address | Decided |
+| 204 | How often the page shows new progress | At most about three times a second. Only the latest state is sent | A fast import would otherwise keep the page busy | Decided |
+| 205 | What `undo-upgrade` loses | The reminders, jobs and unfinished uploads. Chats, notes and events stay | The older release does not know them | Decided |
+| 206 | What the screens look like on tablets and phones. The design starts at 1024 px | They work from 320 px. Below 640 px, the menu is at the bottom and each table row becomes a card. Below 900 px, the chats are in one line above the messages, and a note replaces the list | Lumi must stay usable in a narrow window and at 400% zoom | Decided |
+| 207 | How many scroll bars a screen has | The window itself never scrolls. Either the page does, or its parts do, such as the hours of the calendar. Only if a window is very low, both can | Two bars side by side are confusing | Decided |

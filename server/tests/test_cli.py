@@ -23,7 +23,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("LUMI_API_PORT", str(free_port()))
     monkeypatch.setattr("app.cli.recorder", Recorder())
     monkeypatch.setattr("app.cli.configure_logging", lambda *_: None)
-    monkeypatch.setattr("app.cli.uvicorn.run", lambda *_, **options: ports.append(options["port"]))
+    monkeypatch.setattr("app.cli.LumiServer.run", lambda self: ports.append(self.config.port))
     ports.clear()
     return tmp_path / "home"
 

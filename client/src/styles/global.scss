@@ -4,6 +4,8 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  scrollbar-color: var(--text-3) transparent;
+  scrollbar-width: thin;
 }
 
 :root {

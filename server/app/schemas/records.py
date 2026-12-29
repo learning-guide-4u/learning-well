@@ -6,7 +6,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 
-from app.core.records import Day, Note, Project, Record, Role, Task, TaskStatus, Zone
+from app.core.records import (
+    Day,
+    Note,
+    Project,
+    Record,
+    Reminder,
+    Role,
+    Task,
+    TaskStatus,
+    Zone,
+)
 from app.repositories.records import Sort
 
 VersionNumber = Annotated[int, Field(ge=1, le=2**31)]
@@ -67,7 +77,7 @@ class CreateRequest(BaseModel):
 
     save_id: UUID
     """Make a new one for each save and repeat it for a retry. It becomes the id of the record."""
-    record: Annotated[Task | Note | Project, Field(discriminator="kind")]
+    record: Annotated[Task | Note | Project | Reminder, Field(discriminator="kind")]
     """Lumi itself sets the id, the version and the times."""
 
 

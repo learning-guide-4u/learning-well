@@ -83,6 +83,28 @@ Lumi cannot see any file on your computer until you allow a folder. On the **Fil
 - Taking a folder off the list closes it at once. Its files stay as they are.
 - A whole drive, your whole user folder and Lumi's own folders cannot be allowed.
 
+### Chat
+
+Ask something on the **Chat** screen. The reply appears as it is written, and you can stop it and go on
+later. Until a language model is connected, Lumi only searches your own notes and tasks.
+
+If the connection breaks off, Lumi reconnects and goes on after the last word. If you close the window,
+the reply ends after 10 seconds and is marked as incomplete.
+
+### Reminders, imports and jobs
+
+- **Reminders** ring once or again and again. For each one, you choose what happens if Lumi was off at that
+  time: it rings late, several missed ones become one, or it is dropped.
+- **The daily briefing** comes at your local time, wherever you are. It lists your calendar, what is due
+  and what is late.
+- **Imports:** on the **Reminders** screen, add or drop files. Text, Markdown, CSV and Word files become
+  notes, and `.ics` files become events. A `.zip` can hold up to 10,000 of them. One upload can have up to
+  500 MB. If it was interrupted, add the same file again, and only the rest is sent.
+- **Jobs** shows what runs in the background, and why something waits or failed. A job that fails is tried
+  five times and then rests on the "Dead list" until you decide.
+
+Lumi must be running to remind you. When you start it again, it tells you what you missed.
+
 ### Your own scripts
 
 Lumi can start a script of yours when a task or an event changes. The script gets one message as JSON
@@ -129,6 +151,7 @@ folder.
 | `trash_days` | 30 | 1 to 365 | At once |
 | `old_item_days` | 365 | 30 to 3650 | At once |
 | `activity_days` | 90 | 1 to 3650 | At once |
+| `max_parallel_jobs` | 2 | 1 to 16 | At once |
 | `api_port` | 8000 | 1024 to 65535 | After a restart |
 | `data_folder` | `data` in `.lumi` | Any full path | After a restart |
 | `allowed_origins` | `http://127.0.0.1:5173`, `http://localhost:5173` | Addresses on this computer | After a restart |
@@ -142,6 +165,8 @@ If a setting has several values, the first of these wins:
 2. Environment or `.env`: `LUMI_LOG_LEVEL=debug`
 3. `settings.json`
 4. Default
+
+`paused_jobs` is a setting too, but the button on the **Jobs** screen changes it.
 
 You can also change settings through the API or by editing the file. Lumi checks the file every second.
 If an edit is wrong, Lumi keeps the last good values and explains the problem.
@@ -169,13 +194,14 @@ can open your files. Give other people their own account.
 
 | What | How long |
 |---|---|
-| Notes, open tasks, events, projects, workflows and memories | Until you delete them |
+| Notes, open tasks, events, reminders, projects, workflows and memories | Until you delete them |
 | Finished tasks and conversations that nobody touched | 1 year, then they go to the trash |
 | Anything in the trash | 30 days, then it is removed for good |
 | Earlier versions of an item | 1 year after they were replaced. The current version always stays |
 | Several quick saves within five minutes | One day, then only the last of them stays |
 | Backups made before an upgrade | 30 days |
-| Activity records | 90 days |
+| Activity records and finished jobs | 90 days |
+| Uploads that were not finished | 7 days |
 
 Lumi applies these rules when it starts and once a day. You can change the times in the settings:
 `trash_days` (also used for backups), `old_item_days` (also used for earlier versions) and
@@ -216,6 +242,18 @@ Lumi applies these rules when it starts and once a day. You can change the times
 | `DELETE /api/v1/folders/{id}` | Take a folder off the list. Its files stay as they are | Yes |
 | `GET /api/v1/files?path=D:\Work\Alpha` | See what is in an allowed folder | Yes |
 | `GET`, `PUT /api/v1/files/text` | Read or save a text file | Yes |
+| `GET /api/v1/chats` | List the chats. Add `/{id}/messages` for the messages of one | Yes |
+| `POST /api/v1/chats/messages` | Send a message, and start the reply | Yes |
+| `GET /api/v1/replies/{id}?start=0` | Read a reply while it is written, one JSON object per line. `start` skips what you have | Yes |
+| `POST /api/v1/replies/{id}/stop` | Stop it. With `/continue`, go on later | Yes |
+| `GET /api/v1/jobs` | See the jobs, their progress and their problems | Yes |
+| `POST /api/v1/jobs/{id}/cancel` | Cancel a job. Also `/retry`, and `/seen` for a reminder that rang | Yes |
+| `PUT /api/v1/jobs/paused` | Pause the start of new jobs | Yes |
+| `GET /api/v1/reminders` | See the reminders with their next time. They are saved as records of the kind `reminder` | Yes |
+| `GET`, `POST /api/v1/uploads` | See the uploads, or start one | Yes |
+| `PUT /api/v1/uploads/{id}/piece?start=0` | Send the next piece of the file | Yes |
+| `DELETE /api/v1/uploads/{id}` | Cancel an upload. What was imported stays | Yes |
+| `GET /api/v1/live?zone=Asia/Kolkata` | Follow the news about jobs and uploads, one JSON object per line | Yes |
 | `GET /api/v1/hooks` | See which scripts hear about changes | Yes |
 | `GET /api/v1/hooks/messages` | See what each script was told, and how it went | Yes |
 | `GET /api/v1/trash` | See the trash and what expires soon | Yes |
@@ -304,7 +342,7 @@ npm.cmd run check
 npm.cmd run build
 ```
 
-No test needs the internet or an LLM. The first screen loads about 150 KB of compressed code. The limit
+No test needs the internet or an LLM. The first screen loads about 160 KB of compressed code. The limit
 is 350 KB. It appears in under 1 second on a normal laptop. The limit is 2.5 seconds.
 
 ### Keyboard
@@ -313,10 +351,15 @@ is 350 KB. It appears in under 1 second on a normal laptop. The limit is 2.5 sec
 |---|---|
 | `Ctrl+K` | Go to any screen, start a new task, note or event, or search |
 | `/` | Move to the search box |
-| `N` | New task, note or event, on its screen |
+| `N` | New task, note, event, chat or reminder, on its screen |
 | Arrow keys in the calendar | Move by day or week. `Page Up` and `Page Down` move by month, `Enter` opens the day, and `Tab` goes to its events |
 | `?` | Show all shortcuts. The single keys can be turned off there |
 | `Esc` | Close the top window |
+
+### Screen sizes
+
+Every screen adapts to the window, from a phone (320 px) to a large desktop. To try it, open the developer
+tools with `F12` and press `Ctrl+Shift+M`.
 
 ### Lighthouse
 
@@ -327,12 +370,14 @@ the page down. The development version always scores low. Measured with Lighthou
 |---|---|---|---|---|
 | Connect | 99 / 100 | 100 | 100 | 100 |
 | Home | 98 to 100 / 100 | 100 | 100 | 100 |
+| Chat | 99 to 100 / 100 | 100 | 100 | 100 |
+| Jobs and Reminders | 100 / 100 | 100 | 100 | 100 |
 | Tasks | 95 to 100 / 100 | 100 | 100 | 100 |
-| Notes, with 10,000 notes | 99 to 100 / 100 | 100 | 100 | 100 |
+| Notes, with 10,000 notes | 96 to 100 / 100 | 100 | 100 | 100 |
 | Calendar | 97 to 100 / 99 to 100 | 100 | 100 | 100 |
 | Files | 100 / 100 | 100 | 100 | 100 |
 | Trash | 100 / 100 | 100 | 100 | 100 |
-| Settings | 97 to 100 / 100 | 100 | 100 | 100 |
+| Settings | 96 to 100 / 100 | 100 | 100 | 100 |
 
 The phone test imitates a slow processor, so the score drops while the computer is busy, for example
 just after a build. Measure again after a moment. If Lumi blocks a folder, best practices is 96, because
@@ -340,7 +385,8 @@ the browser itself notes the refused request in its console. The targets are 85 
 accessibility and best practices.
 
 For a guided demonstration, follow the steps in the design notes of [M1](docs/m1/design.md#demonstration),
-[M2](docs/m2/design.md#demonstration) and [M3](docs/m3/design.md#demonstration).
+[M2](docs/m2/design.md#demonstration), [M3](docs/m3/design.md#demonstration) and
+[M4](docs/m4/design.md#demonstration).
 
 See [docs/development.md](docs/development.md) for the folder structure and Git workflow.
 See [docs/shared-terms.md](docs/shared-terms.md) for what a task, event, note, conversation and message are.

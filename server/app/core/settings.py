@@ -42,6 +42,9 @@ class Settings(BaseModel):
     trash_days: int = Field(default=30, ge=1, le=365)
     old_item_days: int = Field(default=365, ge=30, le=3650)
     activity_days: int = Field(default=90, ge=1, le=3650)
+    max_parallel_jobs: int = Field(default=2, ge=1, le=16)
+    paused_jobs: tuple[Literal["import", "briefing"], ...] = ()
+    """The kinds of jobs that do not start for now. The jobs screen changes this."""
     allowed_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
 
     @field_validator("log_level", mode="before")
@@ -49,7 +52,7 @@ class Settings(BaseModel):
     def ignore_case(cls, value: object) -> object:
         return value.lower() if isinstance(value, str) else value
 
-    @field_validator("allowed_origins", mode="before")
+    @field_validator("allowed_origins", "paused_jobs", mode="before")
     @classmethod
     def split_text(cls, value: object) -> object:
         """Accept a comma-separated list, because the environment only holds text."""

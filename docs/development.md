@@ -12,7 +12,7 @@
 | `schemas` | Request and response shapes |
 | `services` | Application rules |
 
-Calls go one way: `api` to `services` to `repositories` to `models`. Folders for jobs, the LLM
+Calls go one way: `api` to `services` to `repositories` to `models`. Folders for the LLM
 gateway, agents, knowledge, safety and workflows are added in the milestone that needs them.
 
 ### Changing the database
@@ -21,10 +21,22 @@ The kinds of records are defined in `core/records.py`, and all of them share one
 new kind therefore needs no change to the database (see [shared terms](shared-terms.md)).
 
 To change the structure itself, change `models/tables.py` and add the next file in `migrations`, such as
-`step_0007_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
+`step_0008_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
 runs the missing steps. A test checks that the steps and the tables agree. With the first step after a
 release, set `PREVIOUS_RELEASE` in `core/database.py` to the last step of that release, because
 `undo-upgrade` goes back to it.
+
+### Adding a kind of job
+
+1. Write an async function that takes the job and a `report` function, and returns what came out in a few
+   words. Call `await report(done, total, note)` between the steps. A cancelled job stops there.
+2. Add it to `workers` in `main.py`. `is_quick` is only for work that takes a moment.
+3. Raise `CannotWorkError` if another try is of no use. Any other error is tried again.
+4. A job can run a second time after a crash. Give what it saves an id that is always the same, so that
+   nothing is saved twice.
+
+Work that needs the processor for longer than about 50 milliseconds at a time belongs in a thread, or in
+the separate process as in `services/uploads.py`. Otherwise all other answers wait for it.
 
 ### Changing the API
 
@@ -73,7 +85,8 @@ data through props. Only pages connect to the API or the store.
 
 ### Rules
 
-- **Backend calls:** only `api/request.ts` sends requests. Add new calls to `api/lumiApi.ts`.
+- **Backend calls:** only `api/request.ts` sends requests. Add new calls to `api/lumiApi.ts`,
+  or to `api/workApi.ts` for chats, jobs, reminders and uploads.
 - **Session:** read it only through `api/session.ts`. Never put it, or the API token, in the store, an
   address or a log.
 - **Checks of input:** import `z` from `utils/schema.ts`, not from `zod`. It is smaller, and it follows
@@ -81,6 +94,8 @@ data through props. Only pages connect to the API or the store.
 - **Saving:** use `saveWithRetry`, with one new save id for each save.
 - **Icons and images:** use the files in `assets`, such as `<Icon name="calendar" />`. Do not paste
   SVG code into components.
+- **Screen sizes:** use the shared rules in `styles/_screens.scss`. Check a new screen at 320, 768, 1280 and
+  1920 px, and also at a height of 540 px, which is a small laptop with large text.
 - **Colours, spacing and timing:** use the variables in `assets/tokens/tokens.css`.
 
 If the client tests stop with "failed to find the runner", the terminal opened the folder with a

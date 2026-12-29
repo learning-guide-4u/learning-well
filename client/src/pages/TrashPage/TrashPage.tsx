@@ -22,6 +22,7 @@ const ICONS: Record<string, string> = {
   note: 'sticky-note',
   project: 'folder',
   event: 'calendar',
+  reminder: 'bell-ring',
   conversation: 'message-square',
   workflow: 'workflow',
   memory: 'brain',

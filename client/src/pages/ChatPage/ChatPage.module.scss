@@ -1,0 +1,218 @@
+@use '@/styles/screens';
+
+/* The chat takes what a reminder above it leaves, so the text box is always in sight. */
+.page {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: 264px minmax(0, 1fr);
+  min-height: 0;
+
+  @include screens.fill-screen(1 1 0);
+}
+
+/* The two parts reach the edges, so that the line between them does too. */
+main:has(> .page) {
+  padding: 0;
+
+  > [role='status']:not(:empty) {
+    margin: var(--space-3);
+  }
+}
+
+.list {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-height: 0;
+  padding: var(--space-3);
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--bg-surface);
+
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-lg);
+
+    &:hover {
+      background: var(--bg-sunken);
+    }
+
+    &:has([aria-current]) {
+      background: var(--primary-soft);
+    }
+  }
+
+  a {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-2) var(--space-3);
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  strong {
+    display: block;
+    overflow: hidden;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  a span {
+    color: var(--text-2);
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  li > button {
+    @extend %icon-button;
+  }
+}
+
+%icon-button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-2);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text);
+  }
+}
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-3) 22px;
+
+  > [aria-label='Messages'],
+  > .welcome {
+    flex: 1;
+  }
+
+  > :last-child {
+    flex-shrink: 0;
+    margin-top: auto;
+  }
+}
+
+.welcome {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+
+  h2 {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  p {
+    color: var(--text-2);
+  }
+}
+
+/* A low window needs the room for the text box. */
+@media (max-height: 619px) {
+  .welcome img {
+    display: none;
+  }
+}
+
+.earlier {
+  justify-self: center;
+}
+
+.composer {
+  display: flex;
+  align-items: end;
+  gap: var(--space-2);
+  padding: 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-input);
+
+  &:focus-within {
+    border-color: var(--focus);
+  }
+
+  > button:first-child {
+    @extend %icon-button;
+  }
+
+  textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 32px;
+    max-height: 200px;
+    padding: 5px 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--text);
+    resize: none;
+    field-sizing: content;
+  }
+}
+
+.help {
+  padding: 4px 12px 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* A narrow window shows the chats in one line above the messages. It scrolls sideways. */
+@media (max-width: 899px) {
+  .page {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .list {
+    display: flex;
+    align-items: center;
+    height: 66px;
+    padding: 0 14px;
+    overflow: auto hidden;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+
+    > * {
+      flex-shrink: 0;
+    }
+
+    ul {
+      display: flex;
+      gap: var(--space-1);
+    }
+
+    li {
+      width: 190px;
+    }
+
+    a {
+      padding: var(--space-1) var(--space-3);
+    }
+  }
+
+  .chat {
+    padding: var(--space-2) 14px;
+  }
+}

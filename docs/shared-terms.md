@@ -8,7 +8,8 @@ What the main words in Lumi mean. The code is in `server/app/core/records.py`.
 | Event | Something in the calendar | title, start, end, location, attendees, project (its id), notes, repeat, exceptions |
 | Note | Text to keep | title, text, tags, pinned |
 | Conversation | A chat | title, whether learning is paused |
-| Message | One thing said in a conversation | conversation, role (user or assistant), text |
+| Message | One thing said in a conversation | conversation, role (user or assistant), text, state (complete, stopped or incomplete) |
+| Reminder | Something to say at the right time | title, what (reminder or briefing), start, repeat, missed (late, merge or drop), whether it is on |
 | Project | A name that groups tasks and events | title |
 | Workflow | A routine that the user defines | title, steps |
 | Memory | A fact that Lumi remembers about the user | text, the record it came from |
@@ -43,6 +44,19 @@ The code that works out the times is in `server/app/core/repeats.py`.
   start, in the zone of the start, so it is still found after the event was moved.
 - **The start keeps its clock time** in its own zone, and the event keeps its length.
   A clock time that is skipped moves forward. Of a clock time that happens twice, the first is used.
+
+## Jobs, reminders and uploads
+
+These words have one meaning in the code, on the screens and in the API.
+
+- **A reminder** is a record. It says what to do and when. **A job** is one piece of work that Lumi does in
+  the background, such as one ringing of that reminder, or one import.
+- **A schedule** holds the next time of each reminder. The next time and the job are saved together, so a
+  time is neither lost nor used twice.
+- **The state of a job:** `waiting`, `running`, `retrying` (failed, gets another try), `done`, `failed` (gave
+  up, on the dead list), `cancelled`, or `dropped` (missed, and the rule says to leave it).
+- **An upload** is a file on its way into Lumi: `uploading`, `sent` or `blocked`. After it is sent, a job
+  imports it.
 
 ## Allowed folders
 

@@ -83,7 +83,7 @@ test('Ctrl+K reaches a screen with the keyboard alone', async () => {
   expect(box).toHaveFocus();
   expect(await problems(container)).toEqual([]);
 
-  await user.keyboard('{ArrowUp}{ArrowDown}{ArrowDown}'); // Up from the first goes to the last.
+  await user.keyboard('{ArrowUp}{ArrowDown}{ArrowDown}{ArrowDown}'); // Up from the first goes to the last.
   expect(screen.getByRole('option', { selected: true })).toHaveTextContent('Tasks');
   expect(box).toHaveAttribute(
     'aria-activedescendant',

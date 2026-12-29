@@ -24,6 +24,11 @@ const FIELDS: Record<string, Field> = {
     help: 'Finished tasks and chats that nobody touched then go to the trash. Older versions are removed.',
   },
   activity_days: { label: 'Keep activity records (days)', range: [1, 3650] },
+  max_parallel_jobs: {
+    label: 'Long jobs at the same time',
+    range: [1, 16],
+    help: 'Such as imports. Reminders never wait for them.',
+  },
   api_port: { label: 'API port', range: [1024, 65535] },
   data_folder: {
     label: 'Data folder',

@@ -1,10 +1,17 @@
+@use '@/styles/screens';
+
 .header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 
   > div {
-    flex: 1;
+    flex: 1 1 240px;
+
+    @include screens.phone {
+      flex-basis: 100%;
+    }
   }
 
   h2 {
@@ -62,6 +69,15 @@
   td:nth-child(2) {
     width: 45%;
     min-width: 220px;
+  }
+
+  @include screens.table-as-cards;
+
+  @include screens.phone {
+    td:nth-child(2) {
+      flex: 1 1 100%;
+      min-width: 0;
+    }
   }
 }
 

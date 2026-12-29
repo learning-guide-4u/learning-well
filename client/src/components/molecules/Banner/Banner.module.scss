@@ -1,3 +1,5 @@
+@use '@/styles/screens';
+
 .banner {
   display: flex;
   align-items: flex-start;
@@ -51,5 +53,11 @@
 @keyframes appear {
   from {
     opacity: 0;
+  }
+}
+
+@include screens.phone {
+  .banner {
+    padding: 9px 14px;
   }
 }

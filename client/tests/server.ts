@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Setting, SettingsChanges, Status } from '@/types/api';
+import type { JobPage } from '@/types/work';
 
 export const BACKEND = 'http://127.0.0.1:8000';
 /** The API token, used only to sign in. */
@@ -15,6 +16,9 @@ export const LINK_URL = `${SESSION_URL}/link`;
 export const RENEW_URL = `${SESSION_URL}/renew`;
 export const STATUS_URL = `${BACKEND}/api/v1/status`;
 export const SETTINGS_URL = `${BACKEND}/api/v1/settings`;
+
+export const JOBS_URL = `${BACKEND}/api/v1/jobs`;
+export const LIVE_URL = `${BACKEND}/api/v1/live`;
 
 export const status: Status = {
   version: '0.1.0',
@@ -31,6 +35,28 @@ export const settings = [
   { ...setting, name: 'api_port', value: 8000, applies: 'after_restart' },
   { ...setting, name: 'allowed_origins', value: ['http://127.0.0.1:5173'], source: 'file' },
 ] as Setting[];
+
+export const noJobs: JobPage = {
+  jobs: [],
+  total: 0,
+  counts: {},
+  places: 2,
+  places_in_use: 0,
+  paused: [],
+  unseen: [],
+};
+
+/** An answer that comes line by line. It stays open, unless it is told to end. */
+export function linesAnswer(lines: object[], mustEnd = false) {
+  const text = lines.map((line) => `${JSON.stringify(line)}\n`).join('');
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(text));
+      if (mustEnd) controller.close();
+    },
+  });
+  return new HttpResponse(body, { headers: { 'Content-Type': 'application/x-ndjson' } });
+}
 
 /** The settings after a change, as the real backend would answer. */
 export function changed(changes: SettingsChanges): Setting[] {
@@ -68,6 +94,9 @@ export const server = setupServer(
       ? sessionAnswer()
       : errorAnswer(401, 'link_rejected', 'This sign-in link was already used or is too old.');
   }),
+  // Every screen shows the number of jobs and follows the news.
+  http.get(JOBS_URL, () => HttpResponse.json(noJobs)),
+  http.get(LIVE_URL, () => linesAnswer([{ about: 'start' }])),
   http.get(SETTINGS_URL, () => HttpResponse.json({ settings })),
   http.get(STATUS_URL, ({ request }) =>
     request.headers.get('Authorization') === `Bearer ${SESSION_TOKEN}`

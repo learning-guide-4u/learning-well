@@ -35,10 +35,20 @@ const HEALTH_TIMEOUT_MS = 5_000;
 type Call = Pick<RequestOptions, 'method' | 'body' | 'timeoutMs'> & { path: `/${string}` };
 
 const baseQuery: BaseQueryFn<Call, unknown, Failure> = async ({ path, ...options }, { signal }) => {
+  const result = await withSession((session) =>
+    request<unknown>(session, path, { ...options, signal }),
+  );
+  return 'failure' in result ? { error: result.failure } : { data: result.data };
+};
+
+/** Makes a call with the session of this tab. */
+export async function withSession<T>(
+  call: (session: Session) => Promise<Result<T>>,
+): Promise<Result<T>> {
   const session = loadSession();
   if (!session) {
     return {
-      error: {
+      failure: {
         kind: 'token_rejected',
         title: 'Lumi is not connected.',
         message: 'Enter the address and token again.',
@@ -48,9 +58,8 @@ const baseQuery: BaseQueryFn<Call, unknown, Failure> = async ({ path, ...options
     };
   }
   if (Date.now() >= session.renewAt) void renew(session);
-  const result = await request<unknown>(session, path, { ...options, signal });
-  return 'failure' in result ? { error: result.failure } : { data: result.data };
-};
+  return call(session);
+}
 
 let isRenewing = false;
 
@@ -108,7 +117,7 @@ const refreshRecords = (_: unknown, error: unknown) =>
 export const lumiApi = createApi({
   reducerPath: 'lumiApi',
   baseQuery,
-  tagTypes: ['Status', 'Settings', 'Records', 'Record', 'Files'],
+  tagTypes: ['Status', 'Settings', 'Records', 'Record', 'Files', 'Work', 'Messages'],
   endpoints: (build) => ({
     /** Cheap and not recorded by the backend, so it can be called often. */
     getHealth: build.query<{ status: string }, void>({
@@ -120,7 +129,9 @@ export const lumiApi = createApi({
     }),
     getSettings: build.query<Setting[], void>({
       query: () => ({ path: '/api/v1/settings' }),
-      transformResponse: (response: SettingsResponse) => response.settings,
+      // The jobs screen has its own button to pause jobs.
+      transformResponse: (response: SettingsResponse) =>
+        response.settings.filter(({ name }) => name !== 'paused_jobs'),
       providesTags: ['Settings'],
     }),
     updateSettings: build.mutation<Setting[], SettingsChanges>({

@@ -1,3 +1,5 @@
+@use '@/styles/screens';
+
 .card {
   overflow-x: auto;
   border: 1px solid var(--border);
@@ -51,6 +53,23 @@
 
   td:first-child {
     padding-right: 0;
+  }
+
+  @include screens.table-as-cards;
+
+  /* On a phone: the box and the name, and the rest below the name. */
+  @include screens.phone {
+    tbody th {
+      flex: 1 1 calc(100% - 60px);
+    }
+
+    td:nth-of-type(2) {
+      margin-left: 44px;
+    }
+
+    td:nth-of-type(2):empty + td {
+      margin-left: 44px;
+    }
   }
 
   .open,

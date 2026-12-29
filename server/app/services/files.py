@@ -181,7 +181,7 @@ def _read(boundary: Boundary, place: Place) -> TextFile:
     content = _content(boundary, place)
     return TextFile(
         path=str(place.path),
-        text=_decode(content)[0],
+        text=decode(content)[0],
         version=sha256(content).hexdigest(),
         can_write=place.folder.can_write,
     )
@@ -199,7 +199,7 @@ def _content(boundary: Boundary, place: Place) -> bytes:
     return content
 
 
-def _decode(content: bytes) -> tuple[str, str]:
+def decode(content: bytes) -> tuple[str, str]:
     """Return the text and its encoding. Refuse a file that is not text."""
     if content.startswith((b"\xff\xfe", b"\xfe\xff")):
         encodings = ["utf-16"]  # Older Windows programs write this.
@@ -238,7 +238,7 @@ def _encode(text: str, old: bytes | None) -> bytes:
     """Keep the encoding and the line ends that the file already has."""
     encoding = "utf-8"
     if old is not None:
-        before, encoding = _decode(old)
+        before, encoding = decode(old)
         if "\r\n" in before:
             text = text.replace("\r\n", "\n").replace("\n", "\r\n")
     try:

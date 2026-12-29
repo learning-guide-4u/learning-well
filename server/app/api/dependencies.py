@@ -1,4 +1,4 @@
-"""What the routes share: the access check, the settings, the records, files and hooks."""
+"""What the routes share: the access check, the settings, and the parts of Lumi that do the work."""
 
 from typing import Annotated
 
@@ -9,7 +9,11 @@ from app.core.sessions import Session, SessionSigner
 from app.core.settings import SettingsStore
 from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
+from app.repositories.work import WorkStore
+from app.services.chat import ChatService
 from app.services.files import FileService
+from app.services.jobs import JobRunner
+from app.services.uploads import UploadService
 
 _bearer = HTTPBearer(auto_error=False, description="The access_token from POST /api/v1/session")
 
@@ -62,3 +66,35 @@ def get_hooks(request: Request) -> HookStore:
 
 
 Hooks = Annotated[HookStore, Depends(get_hooks)]
+
+
+def get_work(request: Request) -> WorkStore:
+    work: WorkStore = request.app.state.work
+    return work
+
+
+Work = Annotated[WorkStore, Depends(get_work)]
+
+
+def get_jobs(request: Request) -> JobRunner:
+    jobs: JobRunner = request.app.state.jobs
+    return jobs
+
+
+Jobs = Annotated[JobRunner, Depends(get_jobs)]
+
+
+def get_uploads(request: Request) -> UploadService:
+    uploads: UploadService = request.app.state.uploads
+    return uploads
+
+
+Uploads = Annotated[UploadService, Depends(get_uploads)]
+
+
+def get_chat(request: Request) -> ChatService:
+    chat: ChatService = request.app.state.chat
+    return chat
+
+
+Chat = Annotated[ChatService, Depends(get_chat)]

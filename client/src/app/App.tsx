@@ -10,6 +10,9 @@ const TasksPage = lazy(() => import('@/pages/TasksPage/TasksPage'));
 const NotesPage = lazy(() => import('@/pages/NotesPage/NotesPage'));
 const CalendarPage = lazy(() => import('@/pages/CalendarPage/CalendarPage'));
 const FilesPage = lazy(() => import('@/pages/FilesPage/FilesPage'));
+const ChatPage = lazy(() => import('@/pages/ChatPage/ChatPage'));
+const JobsPage = lazy(() => import('@/pages/JobsPage/JobsPage'));
+const RemindersPage = lazy(() => import('@/pages/RemindersPage/RemindersPage'));
 const TrashPage = lazy(() => import('@/pages/TrashPage/TrashPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage/SettingsPage'));
 
@@ -23,6 +26,9 @@ export function App() {
         <Route path="/notes" element={<NotesPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/files" element={<FilesPage />} />
+        <Route path="/chat" element={<ChatPage />} />
+        <Route path="/reminders" element={<RemindersPage />} />
+        <Route path="/jobs" element={<JobsPage />} />
         <Route path="/trash" element={<TrashPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>

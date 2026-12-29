@@ -1,6 +1,9 @@
+@use '@/styles/screens';
+
 .shell {
   display: flex;
   height: 100vh;
+  height: 100dvh; // On a phone, without the bars of the browser.
 }
 
 .skip {
@@ -23,6 +26,7 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
 }
 
 .bar {
@@ -37,8 +41,12 @@
 
   h1 {
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
     font-size: 16px;
     line-height: 24px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
@@ -51,8 +59,25 @@
 }
 
 .content {
+  position: relative; // Keeps hidden text inside. Otherwise the window gets a second scroll bar.
   flex: 1;
   padding: 18px 22px;
   overflow-y: auto;
   outline: 0;
+}
+
+/* On a phone, the menu is at the bottom, where the thumb reaches it. */
+@include screens.phone {
+  .shell {
+    flex-direction: column-reverse;
+  }
+
+  .bar {
+    gap: var(--space-2);
+    padding: 0 14px;
+  }
+
+  .content {
+    padding: 14px;
+  }
 }

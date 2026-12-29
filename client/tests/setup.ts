@@ -1,3 +1,4 @@
+import { Blob as NodeBlob, File as NodeFile } from 'node:buffer';
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, expect } from 'vitest';
@@ -9,6 +10,10 @@ configure({ asyncUtilTimeout: 10_000 });
 // The test browser has no light or dark mode of its own.
 window.matchMedia = (query) =>
   Object.assign(new EventTarget(), { matches: false, media: query }) as MediaQueryList;
+
+// The files of the test browser cannot be sent. Those of Node can, with the request of Node.
+const NodeRequest: unknown = Object.getPrototypeOf(Request);
+Object.assign(globalThis, { Blob: NodeBlob, File: NodeFile, Request: NodeRequest });
 
 // The test browser cannot open a dialog. This is enough to show what is inside.
 HTMLDialogElement.prototype.show = function show() {

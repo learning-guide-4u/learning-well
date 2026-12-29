@@ -49,7 +49,7 @@ export interface SettingsResponse {
 export type SettingsChanges = Record<string, SettingValue>;
 
 /** What every saved item has. The version goes up by one with each change. */
-interface SavedRecord {
+export interface SavedRecord {
   id: string;
   version: number;
   created_at: string;

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query
 
 from app.api.dependencies import Records, Store
 from app.api.errors import ApiError, ErrorCode
-from app.core.records import Event, Note, Project, Role, Task
+from app.core.records import Event, Note, Project, Reminder, Role, Task
 from app.repositories.records import Query as Search
 from app.repositories.records import Sort
 from app.schemas.records import (
@@ -58,7 +58,7 @@ async def list_records(query: Annotated[ListQuery, Query()], records: Records) -
 
 @router.post("/records", status_code=201)
 async def create_record(body: CreateRequest, records: Records) -> RecordResponse:
-    """Save a new task, note or project."""
+    """Save a new task, note, project or reminder."""
     now = datetime.now(UTC)
     own = {"id": body.save_id, "version": 1, "created_at": now, "updated_at": now}
     record = body.record.model_copy(update=own)
@@ -145,6 +145,6 @@ async def read_trash(records: Records, store: Store) -> TrashResponse:
 
 
 async def _require_editable(records: Records, record_id: UUID) -> None:
-    if not isinstance(await records.get(record_id), Task | Note | Project):
-        message = "Only tasks, notes and projects can be changed here."
+    if not isinstance(await records.get(record_id), Task | Note | Project | Reminder):
+        message = "Only tasks, notes, projects and reminders can be changed here."
         raise ApiError(400, ErrorCode.REFUSED, message)

@@ -16,6 +16,7 @@ from app.core.sessions import LinkRejectedError, SessionExpiredError, SessionRej
 from app.core.settings import SettingsError
 from app.repositories.records import ChangedElsewhereError, NotFoundError
 from app.services.files import FileChangedError
+from app.services.uploads import PieceError
 
 
 class ErrorCode(StrEnum):
@@ -150,6 +151,10 @@ def add_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(FileChangedError)
     async def file_changed(_: Request, error: FileChangedError) -> JSONResponse:
+        return error_response(409, ErrorCode.CHANGED_ELSEWHERE, str(error))
+
+    @app.exception_handler(PieceError)
+    async def wrong_piece(_: Request, error: PieceError) -> JSONResponse:
         return error_response(409, ErrorCode.CHANGED_ELSEWHERE, str(error))
 
     @app.exception_handler(OutsideError)

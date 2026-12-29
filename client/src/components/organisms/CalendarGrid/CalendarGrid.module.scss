@@ -1,4 +1,5 @@
 .grid {
+  flex-shrink: 0;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -157,8 +158,7 @@
 /* Days with hours. The names of the days stay in view while the hours scroll. */
 
 .hours {
-  height: calc(100vh - 210px);
-  min-height: 420px;
+  flex: 1 0 240px; // As high as the window allows
 
   .row {
     grid-template-columns: 68px var(--columns);

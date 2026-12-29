@@ -35,7 +35,10 @@ async def read_calendar(
     query: Annotated[CalendarQuery, Query()], records: Records
 ) -> CalendarResponse:
     """List what takes place on some days. Repeating events are filled in and clashes marked."""
-    items = await calendar.read_calendar(records, query.first, query.last, query.zone)
+    items = await records.reuse(
+        ("calendar", query.first, query.last, query.zone),
+        lambda: calendar.read_calendar(records, query.first, query.last, query.zone),
+    )
     events = {item.event.id: item.event for item in items}
     return CalendarResponse(items=[_item(item) for item in items], events=list(events.values()))
 
