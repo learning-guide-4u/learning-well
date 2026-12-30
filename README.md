@@ -212,6 +212,78 @@ the reason, your own words, and how sure Lumi is.
   it was not sure of. If two facts, or a fact and a document, do not fit together, you decide.
 - **Forgetting:** a deleted memory is gone for good. Lumi does not learn it again from the same words.
 
+### One box, your own assistants and tools
+
+On the **Home** screen you can write anything. Lumi finds out which assistant should help, and says why. In the chat, the
+choice "Lumi chooses" does the same.
+
+- **Wrong choice?** Open "Why?" above the answer, and send the message to the right assistant. Lumi remembers that. On
+  **Assistants & tools** you see what it has learned, and can remove it.
+- **Your own assistant:** give it a name, a purpose, instructions, and what it may see and change. Your rules count on
+  top of that.
+- **A plug-in** is a small Python program in a folder that Lumi may use. It reads only its own folder, writes only in
+  the folder `data` in it, and has no network. Two files are enough. `plugin.json`:
+
+  ```json
+  {
+    "name": "invoice",
+    "title": "Invoice checker",
+    "description": "Checks the sum of an invoice",
+    "script": "main.py",
+    "tools": [
+      {
+        "name": "check",
+        "description": "Adds up the lines of an invoice",
+        "reads_only": true,
+        "input": {
+          "type": "object",
+          "properties": { "lines": { "type": "string", "description": "One amount in each line" } },
+          "required": ["lines"]
+        }
+      }
+    ]
+  }
+  ```
+
+  And `main.py`, with one function for each tool:
+
+  ```python
+  def check(lines):
+      return f"The sum is {sum(float(line) for line in lines.split()):.2f}"
+  ```
+
+- **Outside tools** speak MCP, a common language for tools. Enter the command that starts the program. It is not kept inside a
+  folder, so connect only one that you trust.
+- **At first, each use of a tool asks you.** You can change that for each one. If a plug-in or the tools of a program
+  change, Lumi switches them off until you have looked.
+- **Lumi for other programs:** a program that speaks MCP can read your tasks, calendar and notes. Lumi must be running.
+  Give the program this command, with the full path of your `server` folder as the place where it starts:
+
+  ```powershell
+  .venv\Scripts\python -m app mcp
+  ```
+
+  It appears in the rules as "Other programs (MCP)", so you can block it there.
+
+### Workflows
+
+A workflow is a routine that Lumi does step by step, by hand or by itself.
+
+1. On the **Workflows** screen, say what Lumi should do, such as "Every Friday at 16:00, summarise my week and ask me before
+   drafting an email about it". Or start with an empty one.
+2. Look at the steps in the builder. Add, move or change them with the mouse or the keyboard. Lumi names each problem
+   and the step.
+3. **Simulate** it. You see what each step would do, and nothing is changed. After that, it can run.
+4. **Save version.** Under "Versions and history", compare two versions, bring one back, and see every run.
+
+- **What starts it:** a time, a changed file, a new file in a folder, a calendar event, or another workflow that ended.
+- **Approval:** the workflow asks you and shows the next step exactly. It waits, also over a restart. No answer is
+  never a yes.
+- **If a step fails,** Lumi tries again if that can help. Then it takes back what the earlier steps did, and names what
+  cannot be taken back. "Undo what it did" does the same later.
+- **Sharing:** download a workflow as a file. Lumi leaves out your folders. If you import one, read its steps first.
+  It arrives switched off, and you must simulate it.
+
 ### Rules, approvals and dry run
 
 You decide what the assistants may do. At first, they may read and write, and ask before they delete something or spend
@@ -373,6 +445,7 @@ can open your files. Give other people their own account.
 | Notes, open tasks, events, reminders, projects and workflows | Until you delete them |
 | Memories | Until you delete them, or until Lumi has not heard an unsure one again for a long time |
 | Runs of the assistants, with the transcript, topic or message | Until you delete them. The tasks stay |
+| Own assistants, plug-ins, tool servers and corrections | Until you remove them |
 | Finished tasks and conversations that nobody touched | 1 year, then they go to the trash |
 | Anything in the trash | 30 days, then it is removed for good |
 | Earlier versions of an item | 1 year after they were replaced. The current version always stays |
@@ -452,6 +525,18 @@ Lumi applies these rules when it starts and once a day. You can change the times
 | `GET`, `PATCH`, `DELETE /api/v1/memories/{id}` | See why Lumi knows something, correct it, or have it forgotten | Yes |
 | `POST /api/v1/memories/{id}/decide` | Decide a conflict, or use a merged or dropped memory again | Yes |
 | `POST /api/v1/memories/clean` | Tidy up now | Yes |
+| `GET /api/v1/extensions` | See own assistants, plug-ins, tool servers and what Lumi has learned. The assistants are records of the kind `assistant` | Yes |
+| `POST /api/v1/plugins` | Add a plug-in: `{ "folder": "D:\\Plugins\\invoice" }`. In the same way, `/tool-servers` with a `title` and a `command` | Yes |
+| `PATCH`, `DELETE /api/v1/tools/{id}` | Switch it on or off, change what it may do, or remove it. With `/look`, take over a change | Yes |
+| `POST /api/v1/routes/test` | See who would get a message. Nothing is sent to an assistant | Yes |
+| `POST /api/v1/replies/{id}/correct` | Send the same message to another assistant, and remember that | Yes |
+| `DELETE /api/v1/corrections/{id}` | Forget a correction | Yes |
+| `GET /api/v1/workflows` | See the workflows, what starts them and their last run. They are records of the kind `workflow` | Yes |
+| `POST /api/v1/workflows/check` | Find the problems of a workflow. With `/describe`, make one from a sentence, or change it | Yes |
+| `GET /api/v1/workflows/{id}/compare?one=1&two=2` | See the differences of two versions | Yes |
+| `GET /api/v1/workflows/{id}/share` | Get it as a file. `POST /workflows/receive` takes one in | Yes |
+| `GET`, `POST /api/v1/workflow-runs` | See the runs, or start one. With `"is_dry": true`, only simulate | Yes |
+| `GET /api/v1/workflow-runs/{id}` | See each step of a run. With `/stop`, `/resume` or `/undo`, change it | Yes |
 | `GET /api/v1/approvals` | See what waits, and what was done. Add `/{id}/preview` to see what would change | Yes |
 | `POST /api/v1/approvals` | Say yes or no to one or several. With `/{id}/undo`, take one back | Yes |
 | `GET`, `PUT /api/v1/rules` | See or save the rules. `/check` looks at a place, and `/test` tries the rules | Yes |
@@ -532,6 +617,9 @@ same. To prevent that, set the fallback order on the **Models** screen, or add o
 Names, addresses, numbers, passwords and health words are replaced by labels first, unless you switch this off on the
 **Privacy** screen. What Lumi does not recognise is sent as it is.
 
+To choose the right assistant, Lumi sends your message and what each assistant is for. A tool gets only the words of the
+call that you see when it asks. Whether an outside tool sends them further is up to its maker.
+
 With Ollama, everything stays on your computer. Without a key, nothing is sent at all.
 
 ## Logs
@@ -585,6 +673,10 @@ is 350 KB. It appears in under 1 second on a normal laptop. The limit is 2.5 sec
 | Arrow keys in the calendar | Move by day or week. `Page Up` and `Page Down` move by month, `Enter` opens the day, and `Tab` goes to its events |
 | `?` | Show all shortcuts. The single keys can be turned off there |
 | `Esc` | Close the top window |
+| `Arrow up` and `Arrow down` in a workflow | Go from step to step. `Enter` opens the step |
+| `Alt` and an arrow key in a workflow | Move the step, also into a condition or loop and out again |
+| `Ctrl+D`, `Delete` in a workflow | Copy or remove the step |
+| `Ctrl+Z`, `Ctrl+Y`, `Ctrl+S` in a workflow | Undo, do again, save a version |
 
 ### Screen sizes
 
@@ -606,6 +698,8 @@ the page down. The development version always scores low. Measured with Lighthou
 | Meeting notes | 89 / 100 | 100 | 100 | 100 |
 | Slides & email, Runs, and Memory | 95 to 99 / 100 | 100 | 100 | 100 |
 | Approvals, Rules, Audit log, and Privacy | 94 to 100 / 100 | 100 | 100 | 100 |
+| Assistants & tools, and Workflows | 100 / 100 | 100 | 100 | 100 |
+| Workflow builder, and its history | 94 to 98 / 100 | 100 | 100 | 100 |
 | Tasks | 95 to 100 / 100 | 100 | 100 | 100 |
 | Notes, with 10,000 notes | 96 to 100 / 100 | 100 | 100 | 100 |
 | Calendar | 97 to 100 / 99 to 100 | 100 | 100 | 100 |
@@ -621,8 +715,8 @@ accessibility and best practices.
 For a guided demonstration, follow the steps in the design notes of [M1](docs/m1/design.md#demonstration),
 [M2](docs/m2/design.md#demonstration), [M3](docs/m3/design.md#demonstration),
 [M4](docs/m4/design.md#demonstration), [M5](docs/m5/design.md#demonstration),
-[M6](docs/m6/design.md#demonstration), [M7](docs/m7/design.md#demonstration) and
-[M8](docs/m8/design.md#demonstration). The [security review](docs/m8/security-review.md) says how the local API could be
+[M6](docs/m6/design.md#demonstration), [M7](docs/m7/design.md#demonstration),
+[M8](docs/m8/design.md#demonstration) and [M9](docs/m9/design.md#demonstration). The [security review](docs/m8/security-review.md) says how the local API could be
 attacked, and what we did about it.
 
 See [docs/development.md](docs/development.md) for the folder structure and Git workflow.

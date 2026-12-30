@@ -41,7 +41,7 @@ export interface Preview {
   problem: string;
 }
 
-export type RuleAction = 'any' | 'read' | 'read_write' | 'write' | 'delete' | 'send' | 'spend' | 'reveal'; // prettier-ignore
+export type RuleAction = 'any' | 'read' | 'read_write' | 'write' | 'delete' | 'send' | 'use' | 'spend' | 'reveal'; // prettier-ignore
 
 export interface Rule {
   number: number;

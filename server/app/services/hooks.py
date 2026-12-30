@@ -13,7 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryFile
@@ -62,8 +62,15 @@ def script_folders(hooks: Sequence[Hook]) -> list[Path]:
 
 
 class HookRunner:
-    def __init__(self, store: HookStore, settings: SettingsStore) -> None:
+    def __init__(
+        self,
+        store: HookStore,
+        settings: SettingsStore,
+        inside: Callable[[HookMessage], Awaitable[tuple[bool, str]]] | None = None,
+    ) -> None:
         self._store = store
+        self._inside = inside
+        """A part of Lumi that hears about changes in the same way as a script."""
         self._settings = settings
         self._busy: dict[UUID, asyncio.Task[None]] = {}
         self._processes: set[subprocess.Popen[bytes]] = set()
@@ -97,7 +104,11 @@ class HookRunner:
     async def _tell(self, hook: Hook, message: HookMessage) -> None:
         try:
             with recorder.run("tell a script", hook=hook.name, change=message.change) as run:
-                worked, answer = await asyncio.to_thread(self._start, hook.command, message)
+                if hook.command[0].startswith("lumi:"):
+                    assert self._inside
+                    worked, answer = await self._inside(message)
+                else:
+                    worked, answer = await asyncio.to_thread(self._start, hook.command, message)
                 if self._is_stopping:
                     return  # It was cut off, so it is told again after the next start.
                 next_try = None

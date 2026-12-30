@@ -81,6 +81,8 @@ class FileService:
         self._hooks = hooks
         self._settings = settings
         self._saving = Lock()
+        self.plugin_folders: Callable[[], list[Path]] = list
+        """A plug-in is a program, so what is in its folder can only be read here."""
 
     def _closed(self) -> list[Path]:
         """Lumi's own folders hold the keys, and the history of everything."""
@@ -136,7 +138,8 @@ class FileService:
         hooks = await self._hooks.all() if to_write else []
 
         def run() -> T:
-            boundary = Boundary([*folders], self._closed(), script_folders(hooks))
+            scripts = [*script_folders(hooks), *self.plugin_folders()]
+            boundary = Boundary([*folders], self._closed(), scripts)
             place = boundary.check(path, to_write)
             try:
                 return work(boundary, place)

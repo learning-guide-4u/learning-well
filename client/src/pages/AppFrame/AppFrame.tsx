@@ -47,7 +47,11 @@ const NAVIGATION: NavItem[][] = [
     { path: '/drafts', label: 'Slides & email', icon: 'presentation' },
     { path: '/reminders', label: 'Reminders', icon: 'bell-ring' },
     { path: '/jobs', label: 'Jobs', icon: 'timer' },
-    { path: '/runs', label: 'Runs', icon: 'workflow' },
+    { path: '/runs', label: 'Runs', icon: 'history' },
+  ],
+  [
+    { path: '/workflows', label: 'Workflows', icon: 'workflow' },
+    { path: '/assistants', label: 'Assistants & tools', icon: 'bot' },
   ],
   [
     { path: '/approvals', label: 'Approvals & dry run', icon: 'hand' },
@@ -76,7 +80,11 @@ const PILLS: Record<ConnectionStatus, [Tone, string]> = {
 /** Connects the app frame to the backend's state. The current screen appears inside it. */
 export function AppFrame() {
   const dispatch = useAppDispatch();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  /** Here the questions are on the screen already. */
+  const showsQuestions =
+    pathname === '/approvals' ||
+    (pathname === '/workflows/history' && new URLSearchParams(search).has('run'));
   const { address, reachableSince } = useAppSelector((state) => state.connection);
   const { connection, status, isReady, isChecking, checkNow } = useBackendMonitor();
   const [openedAt] = useState(Date.now);
@@ -98,7 +106,9 @@ export function AppFrame() {
   const navigation = NAVIGATION.map((group) =>
     group.map((item) => ({ ...item, ...badges[item.path] })),
   );
-  const page = NAVIGATION.flat().find(({ path }) => path === pathname);
+  const page = NAVIGATION.flat().find(
+    ({ path }) => path === pathname || pathname.startsWith(`${path}/`),
+  );
 
   const problems: Problem[] = []; // The most serious first.
   if (connection === 'unreachable') {
@@ -240,7 +250,7 @@ export function AppFrame() {
           onSeen={({ id }) => void saveWithRetry(() => markSeen(id))}
         />
         <Suspense>
-          {!!safety?.waiting && pathname !== '/approvals' && <ApprovalPopup openedAt={openedAt} />}
+          {!!safety?.waiting && !showsQuestions && <ApprovalPopup openedAt={openedAt} />}
         </Suspense>
         <Suspense>
           <Outlet />

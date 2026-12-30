@@ -11,7 +11,7 @@ from starlette.background import BackgroundTask
 
 from app.api.dependencies import Files, Leave, Models, Protection, Records, Store
 from app.api.errors import ApiError, ErrorCode
-from app.core.rules import AREAS, WHO, decide, pattern_problem
+from app.core.rules import AREAS, OWN_NAMES, WHO, pattern_problem
 from app.core.settings import Source
 from app.repositories.records import NotFoundError
 from app.repositories.safety import Operation, Status
@@ -45,19 +45,21 @@ from app.schemas.safety import (
     TestResponse,
 )
 from app.services.leaving import WORD
-from app.services.safety import NAMES
 
 router = APIRouter(tags=["safety"])
 
 RISKS: dict[str, Literal["low", "medium", "high"]] = {
-    "read": "low", "write": "low", "spend": "medium", "delete": "medium", "send": "high",
+    "read": "low", "write": "low", "spend": "medium", "delete": "medium", "use": "medium",
+    "send": "high", "approve": "low",
 }  # fmt: skip
 
 
 @router.get("/safety")
 async def read_overview(safety: Protection, store: Store) -> OverviewResponse:
     """Say whether something waits for the user, and whether the dry run is on."""
-    return OverviewResponse(**await safety.overview(), dry_run=store.current.dry_run, names=NAMES)
+    return OverviewResponse(
+        **await safety.overview(), dry_run=store.current.dry_run, names=safety.names()
+    )
 
 
 # Approvals
@@ -71,16 +73,16 @@ async def list_approvals(
 ) -> OperationsResponse:
     """List what waits, what a dry run has shown, or what was done. Or name single ones."""
     if id:
-        return OperationsResponse(items=_operations(await safety.store.many(id)))
+        return OperationsResponse(items=as_items(await safety.store.many(id)))
     chosen = status or ["waiting"]
-    return OperationsResponse(items=_operations(await safety.store.operations(chosen)))
+    return OperationsResponse(items=as_items(await safety.store.operations(chosen)))
 
 
 @router.post("/approvals")
 async def decide_approvals(body: DecideRequest, safety: Protection) -> OperationsResponse:
     """Say yes or no. With a yes, Lumi does it now, and exactly as it was shown."""
     decided = await (safety.approve if body.decision == "approve" else safety.deny)(body.ids)
-    return OperationsResponse(items=_operations(decided))
+    return OperationsResponse(items=as_items(decided))
 
 
 @router.get("/approvals/{operation_id}/preview")
@@ -97,10 +99,10 @@ async def preview_approval(operation_id: UUID, safety: Protection) -> PreviewRes
 async def undo_operation(operation_id: UUID, safety: Protection) -> OperationsResponse:
     """Take back what an assistant did, unless it was changed again since."""
     await safety.undo(operation_id)
-    return OperationsResponse(items=_operations(await safety.store.many([operation_id])))
+    return OperationsResponse(items=as_items(await safety.store.many([operation_id])))
 
 
-def _operations(found: list[Operation]) -> list[OperationItem]:
+def as_items(found: list[Operation]) -> list[OperationItem]:
     return [
         OperationItem.model_validate(
             {
@@ -124,7 +126,7 @@ async def read_rules(safety: Protection, store: Store, files: Files) -> RulesRes
     return RulesResponse(
         next_number=max(used, default=0) + 1,
         rules=[RuleItem.model_validate(rule) for rule in store.current.rules],
-        who=WHO,
+        who=WHO | OWN_NAMES,
         areas=AREAS,
         folders=folders,
         changed_at=await safety.store.last_change(),
@@ -152,13 +154,13 @@ async def check_place(body: PlaceRequest) -> PlaceResponse:
 
 
 @router.post("/rules/test")
-async def test_rules(body: TestRequest, store: Store) -> TestResponse:
+async def test_rules(body: TestRequest, store: Store, safety: Protection) -> TestResponse:
     """Ask the rules about a sample action. Nothing is done."""
-    if body.who not in WHO:
+    if body.who not in WHO | OWN_NAMES:
         raise ApiError(400, ErrorCode.REFUSED, "Lumi has no assistant with this name.")
     rules = store.current.rules if body.rules is None else body.rules
     place = body.place.strip().replace("/", "\\") or "*"
-    verdict = decide(rules, body.who, body.action, place)
+    verdict = safety.ask_rules(body.who, body.action, place, rules)
     return TestResponse(decision=verdict.decision, rule=verdict.rule, why=verdict.why)
 
 
@@ -212,7 +214,7 @@ async def list_sent(
         )
         for sent in found
     ]
-    verdict = decide(store.current.rules, "you", "reveal", "*")
+    verdict = safety.ask_rules("you", "reveal", "*")
     return SentResponse(
         items=items,
         total=total,

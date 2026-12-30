@@ -397,6 +397,6 @@ def test_undo_upgrade_command(
     assert len(list((folder / BACKUP_FOLDER).iterdir())) == 1
     assert read_all(folder, "SELECT version_num FROM alembic_version") == [(PREVIOUS_RELEASE,)]
     with pytest.raises(DatabaseError, match="no earlier structure"):
-        for _ in range(10):
+        for _ in range(20):
             undo_upgrade(folder)
     assert upgrade_database(folder) is True

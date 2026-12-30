@@ -1,5 +1,5 @@
-"""Commands: setup, run, open, get-model, settings, activity, load-samples, hooks, undo-upgrade,
-verify-log and restore.
+"""Commands: setup, run, open, get-model, settings, activity, load-samples, hooks, mcp,
+undo-upgrade, verify-log and restore.
 """
 
 import argparse
@@ -15,7 +15,10 @@ from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
 from types import FrameType
-from urllib.parse import urlencode, urlsplit
+from typing import Any
+from urllib.error import URLError
+from urllib.parse import quote, urlencode, urlsplit
+from urllib.request import ProxyHandler, Request, build_opener
 
 import uvicorn
 
@@ -49,6 +52,7 @@ from app.repositories.safety import check_file
 from app.services.hooks import add_hook, script_folders
 from app.services.leaving import finish_erasing, restore
 from app.services.meaning import Meaning
+from app.services.outside import serve
 from app.services.sample_data import Report, load_sample_data
 
 logger = logging.getLogger(__name__)
@@ -185,6 +189,34 @@ def open_app(home: Path) -> None:
     print("Opening Lumi in your browser.")
     if not webbrowser.open(link):
         print(f"The browser did not open. Open this link within a minute. It works once:\n{link}")
+
+
+def offer_tools(home: Path) -> None:
+    """Let another program of the user ask the running Lumi, over MCP."""
+    environment = load_environment(home)
+    port = SettingsStore(home, environment).current.api_port
+    token = load_api_token(environment)
+    opener = build_opener(ProxyHandler({}))  # Never through a proxy, it stays on this computer.
+
+    def ask(name: str, values: dict[str, Any]) -> tuple[str, bool]:
+        session = SessionSigner(token).sign_in(token.get_secret_value())
+        content = {"values": {key: str(value) for key, value in values.items()}}
+        request = Request(
+            f"http://{HOST}:{port}/api/v1/outside/{quote(name, safe='')}",
+            json.dumps(content).encode(),
+            {
+                "Authorization": f"Bearer {session.token.get_secret_value()}",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with opener.open(request, timeout=60) as response:
+                said = json.load(response)
+            return said["text"], said["is_wrong"]
+        except URLError, TimeoutError, ValueError:
+            return "Lumi is not running, or it could not answer this.", True
+
+    serve(ask)
 
 
 def is_answering(port: int) -> bool:
@@ -375,6 +407,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     restore_parser = commands.add_parser("restore", help="bring back everything from an export")
     restore_parser.add_argument("file", type=Path, help="the zip file")
     restore_parser.add_argument("--confirm", action="store_true", help="replace what is there")
+    commands.add_parser("mcp", help="let another program use Lumi's tools, over MCP")
     commands.add_parser("settings", help="show each setting and where it comes from")
     activity_parser = commands.add_parser("activity", help="show what Lumi did")
     activity_parser.add_argument("run_id", nargs="?", help="show the steps of one run")
@@ -414,6 +447,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
             return verify_log(options.file)
         elif options.command == "restore":
             restore_export(home, options.file, options.confirm)
+        elif options.command == "mcp":
+            offer_tools(home)
         elif options.command == "hooks":
             manage_hooks(home, options)
         elif options.command == "activity":

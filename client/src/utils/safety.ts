@@ -39,6 +39,7 @@ export const ACTIONS: Record<RuleAction, string> = {
   write: 'Write',
   delete: 'Delete',
   send: 'Send to other people',
+  use: 'Use plug-ins and tools',
   spend: 'Spend on models in a day',
   reveal: 'Show hidden details',
 };

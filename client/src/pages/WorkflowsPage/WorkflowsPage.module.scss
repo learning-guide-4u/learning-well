@@ -1,0 +1,131 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+
+  p {
+    flex: 1 1 200px;
+    color: var(--text-2);
+  }
+}
+
+.describe {
+  display: grid;
+  gap: var(--space-2);
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--ai-soft);
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--ai-text);
+    font-weight: 600;
+  }
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  p {
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+}
+
+.empty {
+  color: var(--text-2);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 14px 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2xl);
+    background: var(--bg-surface);
+  }
+}
+
+.about {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  > a {
+    display: inline-block;
+    min-height: 26px;
+    color: var(--text);
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 26px;
+  }
+
+  p {
+    color: var(--text-2);
+    font-size: 12.5px;
+    line-height: 20px;
+  }
+
+  strong {
+    color: var(--warn-text);
+  }
+
+  span {
+    vertical-align: middle;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+
+  a {
+    padding: 8px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+}
+
+.arrived {
+  display: grid;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+
+  ol {
+    max-height: 40dvh;
+    padding: 8px 12px;
+    overflow-y: auto;
+    border-radius: var(--radius-lg);
+    background: var(--bg-sunken);
+    list-style: none;
+  }
+
+  li span {
+    color: var(--text-2);
+    font-weight: 600;
+  }
+}

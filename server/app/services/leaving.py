@@ -124,6 +124,7 @@ class Leaving:
         with closing(sqlite3.connect(folder / DATABASE_NAME)) as database:
             names = {"task": "tasks", "note": "notes", "event": "events", "memory": "memories"}
             names |= {"conversation": "chats", "reminder": "reminders", "project": "projects"}
+            names |= {"workflow": "workflows", "assistant": "assistants"}
             query = "SELECT kind, count(*) FROM records GROUP BY kind"
             for kind, count in database.execute(query):
                 if kind in names:

@@ -1,0 +1,253 @@
+[
+  {
+    "format": 2,
+    "id": "01900000-0000-7000-8000-000000000901",
+    "version": 1,
+    "created_at": "2026-03-06T10:00:00Z",
+    "updated_at": "2026-03-06T10:00:00Z",
+    "kind": "workflow",
+    "title": "Weekly recap",
+    "description": "Every Friday",
+    "variables": {
+      "to": "me@example.com"
+    },
+    "steps": [
+      {
+        "id": "s1",
+        "title": "",
+        "if_fails": "stop",
+        "kind": "action",
+        "do": "list_events",
+        "tool": "",
+        "values": {
+          "days": "-7"
+        },
+        "save_as": "events"
+      },
+      {
+        "id": "s2",
+        "title": "",
+        "if_fails": "stop",
+        "kind": "assistant",
+        "assistant": "personal",
+        "ask": "Summarise {{events}}",
+        "save_as": "summary"
+      },
+      {
+        "id": "s3",
+        "title": "",
+        "if_fails": "stop",
+        "kind": "condition",
+        "left": "{{summary}}",
+        "test": "contains",
+        "right": "budget",
+        "then": [
+          {
+            "id": "s4",
+            "title": "",
+            "if_fails": "stop",
+            "kind": "variable",
+            "name": "limit",
+            "value": "10"
+          }
+        ],
+        "otherwise": []
+      },
+      {
+        "id": "s5",
+        "title": "",
+        "if_fails": "stop",
+        "kind": "loop",
+        "how": "each",
+        "over": "{{events}}",
+        "item": "event",
+        "left": "",
+        "test": "not_empty",
+        "right": "",
+        "most": 20,
+        "steps": [
+          {
+            "id": "s6",
+            "title": "",
+            "if_fails": "go_on",
+            "kind": "action",
+            "do": "add_task",
+            "tool": "",
+            "values": {
+              "title": "{{event}}"
+            },
+            "save_as": ""
+          }
+        ]
+      },
+      {
+        "id": "s7",
+        "title": "",
+        "if_fails": "stop",
+        "kind": "parallel",
+        "steps": [
+          {
+            "id": "s8",
+            "title": "",
+            "if_fails": "stop",
+            "kind": "workflow",
+            "workflow": "01900000-0000-7000-8000-000000000902",
+            "version": 2,
+            "values": {},
+            "save_as": ""
+          },
+          {
+            "id": "s9",
+            "title": "",
+            "if_fails": "stop",
+            "kind": "variable",
+            "name": "x",
+            "value": "1"
+          }
+        ]
+      },
+      {
+        "id": "s10",
+        "title": "",
+        "if_fails": "stop",
+        "kind": "approval",
+        "text": "Draft it?",
+        "minutes": 120,
+        "remind": 30,
+        "then": "stop"
+      },
+      {
+        "id": "s11",
+        "title": "",
+        "if_fails": "stop",
+        "kind": "action",
+        "do": "draft",
+        "tool": "",
+        "values": {
+          "to": "{{to}}",
+          "subject": "My week",
+          "text": "{{summary}}"
+        },
+        "save_as": ""
+      }
+    ],
+    "triggers": [
+      {
+        "id": "t1",
+        "kind": "time",
+        "is_on": true,
+        "start": {
+          "at": "2026-03-06T17:00:00+05:30",
+          "zone": "Asia/Kolkata"
+        },
+        "repeat": {
+          "every": "week",
+          "interval": 1,
+          "weekdays": [
+            "fri"
+          ],
+          "week_of_month": null,
+          "until": null,
+          "count": null
+        },
+        "missed": "merge",
+        "folder": "",
+        "pattern": "*",
+        "when": "starts",
+        "words": "",
+        "before": 0,
+        "workflow": null,
+        "result": "done"
+      },
+      {
+        "id": "t2",
+        "kind": "inbox",
+        "is_on": false,
+        "start": null,
+        "repeat": null,
+        "missed": "merge",
+        "folder": "D:\\Inbox",
+        "pattern": "*.pdf",
+        "when": "starts",
+        "words": "",
+        "before": 0,
+        "workflow": null,
+        "result": "done"
+      },
+      {
+        "id": "t3",
+        "kind": "event",
+        "is_on": true,
+        "start": null,
+        "repeat": null,
+        "missed": "merge",
+        "folder": "",
+        "pattern": "*",
+        "when": "starts",
+        "words": "steering",
+        "before": 15,
+        "workflow": null,
+        "result": "done"
+      },
+      {
+        "id": "t4",
+        "kind": "workflow",
+        "is_on": true,
+        "start": null,
+        "repeat": null,
+        "missed": "merge",
+        "folder": "",
+        "pattern": "*",
+        "when": "starts",
+        "words": "",
+        "before": 0,
+        "workflow": "01900000-0000-7000-8000-000000000902",
+        "result": "failed"
+      }
+    ],
+    "zone": "Asia/Kolkata",
+    "on_failure": "undo"
+  },
+  {
+    "format": 1,
+    "id": "01900000-0000-7000-8000-000000000903",
+    "version": 1,
+    "created_at": "2026-03-06T10:00:00Z",
+    "updated_at": "2026-03-06T10:00:00Z",
+    "kind": "assistant",
+    "title": "Reading list",
+    "purpose": "Keeps what I want to read",
+    "instructions": "Keep it short.",
+    "areas": [
+      "notes"
+    ],
+    "can_write": true,
+    "folder": "",
+    "tools": [],
+    "is_on": true
+  },
+  {
+    "format": 4,
+    "id": "01900000-0000-7000-8000-000000000904",
+    "version": 1,
+    "created_at": "2026-03-06T10:00:00Z",
+    "updated_at": "2026-03-06T10:00:00Z",
+    "kind": "message",
+    "conversation_id": "01900000-0000-7000-8000-000000000905",
+    "role": "assistant",
+    "text": "Here it is.",
+    "state": "complete",
+    "assistant": "auto",
+    "routes": [
+      {
+        "assistant": "calendar",
+        "part": "my week",
+        "why": "It is about events",
+        "start": 0,
+        "is_done": true
+      }
+    ],
+    "actions": [],
+    "problem": ""
+  }
+]

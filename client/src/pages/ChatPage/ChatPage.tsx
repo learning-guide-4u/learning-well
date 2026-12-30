@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useGetReplyCallsQuery } from '@/api/modelsApi';
+import { useGetExtensionsQuery } from '@/api/workflowsApi';
 import {
   useContinueReplyMutation,
   useGetChatsQuery,
@@ -14,15 +15,16 @@ import errorImage from '@/assets/illustrations/ill-error.svg';
 import { Button } from '@/components/atoms/Button/Button';
 import { Icon } from '@/components/atoms/Icon/Icon';
 import { Pill } from '@/components/atoms/Pill/Pill';
+import { Select } from '@/components/atoms/Select/Select';
 import { ListNotice, ListSkeleton, ListState } from '@/components/molecules/ListState/ListState';
 import { Notice } from '@/components/molecules/Notice/Notice';
-import { SegmentedControl } from '@/components/molecules/SegmentedControl/SegmentedControl';
 import { CallList } from '@/components/organisms/CallList/CallList';
 import { ChatThread, Reply, UserMessage } from '@/components/organisms/ChatThread/ChatThread';
+import { Correct, RoutePanel, useNameOf } from '@/components/organisms/ChatThread/RoutePanel';
 import { useToast } from '@/components/organisms/Toaster/Toaster';
 import { useNow } from '@/hooks/useBrowser';
 import { useTrash } from '@/hooks/useRecords';
-import { useReply } from '@/hooks/useReply';
+import { useReply, type ReplyView } from '@/hooks/useReply';
 import { CallTextDialog } from '@/pages/UsagePage/CallTextDialog';
 import { useSkeleton } from '@/hooks/useSkeleton';
 import { addFiles } from '@/hooks/useUploads';
@@ -41,7 +43,8 @@ const PAGE = 30;
 const MOST_CHATS = 100;
 const LONGEST = 100_000;
 
-const ASSISTANTS: Record<Assistant, string> = {
+const ABOUT: Record<string, string> = {
+  auto: 'Lumi works out who should help, and says why.',
   general: 'Questions, ideas and texts. It can look at your data, but changes nothing.',
   personal: 'Your whole day: calendar, tasks and notes. It knows your habits.',
   calendar: 'Finds, adds, moves and cancels events.',
@@ -50,7 +53,6 @@ const ASSISTANTS: Record<Assistant, string> = {
   research: 'Larger questions, answered from several files.',
   tables: 'Adds up, counts and compares your Excel and CSV files.',
 };
-const ASSISTANT_NAMES = Object.keys(ASSISTANTS) as Assistant[];
 
 /** A message that is on its way. The save id makes sure that it is never sent twice. */
 interface Outgoing {
@@ -72,10 +74,13 @@ export default function ChatPage() {
   const [pauseLearning] = usePauseLearningMutation();
   const [stopReply, { isLoading: isStopping }] = useStopReplyMutation();
   const toast = useToast();
+  const nameOf = useNameOf();
   const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
   const [choice, setChoice] = useState<{ chatId: string | null; assistant: Assistant }>();
   const latest = data?.messages.findLast((message) => message.assistant)?.assistant;
-  const assistant = (choice?.chatId === chatId && choice.assistant) || latest || 'personal';
+  const assistant = (choice?.chatId === chatId && choice.assistant) || latest || 'auto';
+  const { data: extensions } = useGetExtensionsQuery();
+  const own = extensions?.assistants.find(({ id }) => assistant === `own:${id}`);
 
   async function send(message: Outgoing) {
     setOutgoing({ ...message, failure: null });
@@ -138,13 +143,18 @@ export default function ChatPage() {
           key={`write-${chatId}`}
           assistant={
             <div className={styles.assistant}>
-              <SegmentedControl
-                label="Assistant"
-                options={ASSISTANT_NAMES}
+              <Select
+                aria-label="Assistant"
                 value={assistant}
-                onChange={(name) => setChoice({ chatId, assistant: name })}
+                options={[
+                  { value: 'auto', label: 'Lumi chooses' },
+                  ...Object.entries(extensions?.names ?? { [assistant]: nameOf(assistant) })
+                    .filter(([value]) => value !== 'auto')
+                    .map(([value, label]) => ({ value, label })),
+                ]}
+                onChange={({ target }) => setChoice({ chatId, assistant: target.value })}
               />
-              <p role="status">{ASSISTANTS[assistant]}</p>
+              <p role="status">{ABOUT[assistant] ?? own?.purpose}</p>
               {data && (
                 <label title="What you say here meanwhile is never learned later, either.">
                   <input
@@ -314,9 +324,19 @@ function LiveReply({ message, cost, isWriting, isLast }: OneMessageProps) {
     <Reply
       reply={reply}
       isLast={isLast}
+      header={
+        <RoutePanel
+          replyId={message.id}
+          routes={reply.routes}
+          canCorrect={reply.end !== null && !isWriting}
+        />
+      }
       footer={
         reply.end && (
-          <About message={message} text={reply.text} cost={isWriting ? undefined : cost} />
+          <>
+            {isLast && !isWriting && isUnfit(reply) && <Correct replyId={message.id} taken={[]} />}
+            <About message={message} text={reply.text} cost={isWriting ? undefined : cost} />
+          </>
         )
       }
       onContinue={async (fromStart) => {
@@ -330,6 +350,10 @@ function LiveReply({ message, cost, isWriting, isLast }: OneMessageProps) {
   );
 }
 
+/** Whether Lumi has said that no assistant fits. */
+const isUnfit = ({ actions }: ReplyView) =>
+  actions.some(({ record_kind: kind }) => kind === 'nobody');
+
 interface AboutProps {
   message: Message;
   text: string;
@@ -342,6 +366,7 @@ function About({ message: { id, assistant }, text, cost }: AboutProps) {
   const [openCall, setOpenCall] = useState<ModelCall | null>(null);
   const { data: calls } = useGetReplyCallsQuery(id, { skip: !isOpen });
   const toast = useToast();
+  const nameOf = useNameOf();
 
   async function copy() {
     try {
@@ -355,7 +380,7 @@ function About({ message: { id, assistant }, text, cost }: AboutProps) {
   return (
     <>
       <div className={styles.about}>
-        {assistant && <span>{assistant === 'tasks' ? 'Task' : assistant} assistant</span>}
+        {assistant && assistant !== 'auto' && <span>{nameOf(assistant)}</span>}
         {cost && (
           <span>
             {modelName(cost.model)} · {showCount(cost.tokens)} tokens · {showUsd(cost.usd)}

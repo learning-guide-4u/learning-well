@@ -21,7 +21,7 @@ The kinds of records are defined in `core/records.py`, and all of them share one
 new kind therefore needs no change to the database (see [shared terms](shared-terms.md)).
 
 To change the structure itself, change `models/tables.py` and add the next file in `migrations`, such as
-`step_0012_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
+`step_0013_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
 runs the missing steps. A test checks that the steps and the tables agree. With the first step after a
 release, set `PREVIOUS_RELEASE` in `core/database.py` to the last step of that release, because
 `undo-upgrade` goes back to it.
@@ -74,6 +74,19 @@ the call has no fallback and no cost.
   `tests/test_shield.py`, and one of a normal sentence that must stay as it is.
 - **A new place with data,** such as a file or a folder, must be added to `erase_files` in `services/leaving.py`, and to the export.
 - **A new kind of action** is added to `Deed` and `RuleAction` in `core/rules.py`.
+
+### Working with workflows and tools
+
+- **A new action** is a line in `ACTIONS` in `core/workflows.py`, and a case in `services/workflows.py`: in `_act` if it changes
+  something, in `_read` if not. The builder and the check know it by themselves, because they ask the server.
+- **A new kind of step** is a class in `core/records.py`. It also needs a method in `_Flow`, a sentence in `name_step`,
+  and in the client a line in `STEP_KINDS`, a case in `newStep` and fields in `StepPanel.tsx`.
+- **What a step makes** must have an id made from the run and the key of the step, so that it happens once.
+- **A new kind of trigger** goes into `Triggers._find`. Return what was seen and the reasons that are new. The first look
+  only remembers, and starts nothing.
+- **The format of `plugin.json`** is described in the [README](../README.md#one-box-your-own-assistants-and-tools). The input
+  is a JSON schema of the type `object`.
+- **Tests** never wait for the clock. Call `triggers.look` with the time that you need.
 
 ### Adding a kind of job
 
@@ -136,8 +149,10 @@ data through props. Only pages connect to the API or the store.
 
 - **Backend calls:** only `api/request.ts` sends requests. Add new calls to `api/lumiApi.ts`,
   to `api/workApi.ts` for chats, jobs, reminders and uploads, to `api/modelsApi.ts` for models and costs, to
-  `api/documentsApi.ts` for documents, or to `api/safetyApi.ts` for rules, approvals, the log and privacy. Each name may be used
-  only once in all of them.
+  `api/documentsApi.ts` for documents, to `api/safetyApi.ts` for rules, approvals, the log and privacy, or to `api/workflowsApi.ts` for
+  workflows, own assistants and tools. Each name may be used only once in all of them.
+- **Changes of a workflow** are functions in `utils/workflows.ts` that return a new list. Never change a step in place, or undo
+  shows the wrong state.
 - **Text from a model:** show it only with `SafeMarkdown`, never as HTML.
 - **Money:** show the amounts that the server sends, with `utils/money.ts`. Never add them up in the client.
 - **Session:** read it only through `api/session.ts`. Never put it, or the API token, in the store, an

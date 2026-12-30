@@ -32,7 +32,7 @@ from app.core.errors import LumiError
 DATABASE_NAME = "lumi.db"
 BACKUP_FOLDER = "backups"
 MIGRATIONS = Path(__file__).parent.parent / "migrations"
-PREVIOUS_RELEASE = "0010"
+PREVIOUS_RELEASE = "0011"
 """The last step of the release before this one. Lumi can go back to it."""
 MOST_REUSED = 50
 
@@ -95,8 +95,6 @@ class Database:
                 while self._active:
                     await asyncio.sleep(0.02)
             await self.close()
-            self._watcher = None
-            self._results.clear()
             yield
         except TimeoutError:
             raise DatabaseError("Lumi is busy with something else. Try again.") from None
@@ -143,6 +141,8 @@ class Database:
     async def close(self) -> None:
         if self._watcher:
             await self._watcher.close()
+            self._watcher = None
+        self._results.clear()
         await self._engine.dispose()
 
 

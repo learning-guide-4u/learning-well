@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { readReply, workApi } from '@/api/workApi';
 import { useAppDispatch } from '@/store/store';
-import type { Action, Message, ReplyEnd } from '@/types/work';
+import type { Action, Message, ReplyEnd, Route } from '@/types/work';
 
 /** Text can arrive in hundreds of small pieces. The screen changes at most this often. */
 const SHOW_EVERY_MS = 50;
 const RECONNECT_WAITS_MS = [500, 2_000];
 
-const NOTHING_NEW = { actions: [], note: '', problem: '' };
+const NOTHING_NEW = { actions: [], routes: [], note: '', problem: '' };
 
 export interface ReplyView {
   text: string;
@@ -15,6 +15,8 @@ export interface ReplyView {
   end: ReplyEnd | null;
   connection: 'ok' | 'reconnecting' | 'lost' | 'resumed';
   actions: Action[];
+  /** Who writes it, if Lumi has chosen. */
+  routes: Route[];
   /** What happens behind the scenes, such as that another model is asked. */
   note: string;
   /** Why it could not be written or finished. */
@@ -38,7 +40,7 @@ export function useReply(message: Message, isWriting: boolean) {
     let text = '';
     let at = 0;
     let round = 0;
-    let news: Pick<ReplyView, 'actions' | 'note' | 'problem'> = NOTHING_NEW;
+    let news: Pick<ReplyView, 'actions' | 'routes' | 'note' | 'problem'> = NOTHING_NEW;
     let end: ReplyEnd | null = null;
     let connection: ReplyView['connection'] = 'ok';
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,7 +62,12 @@ export function useReply(message: Message, isWriting: boolean) {
           if (line.actions.length > news.actions.length) {
             dispatch(workApi.util.invalidateTags(['Records', 'Record']));
           }
-          news = { actions: line.actions, note: line.note, problem: line.problem };
+          news = {
+            actions: line.actions,
+            routes: line.routes,
+            note: line.note,
+            problem: line.problem,
+          };
           at = line.at;
           end = line.end;
           timer ??= setTimeout(show, SHOW_EVERY_MS);
@@ -93,6 +100,7 @@ export function useReply(message: Message, isWriting: boolean) {
     end: isWriting ? null : message.state,
     connection: 'ok',
     actions: message.actions,
+    routes: message.routes,
     note: '',
     problem: message.problem,
   };

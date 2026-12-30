@@ -5,7 +5,7 @@ saved in the old shape still load.
 """
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 from functools import cache
@@ -20,7 +20,6 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
-    JsonValue,
     ValidationError,
     model_validator,
 )
@@ -287,9 +286,36 @@ class Action(_Shape):
     """The day on which the calendar shows it now."""
 
 
-type Assistant = Literal[
-    "general", "personal", "calendar", "tasks", "documents", "research", "tables"
-]
+BUILT_IN = ("general", "personal", "calendar", "tasks", "documents", "research", "tables")
+"""The assistants of a chat that come with Lumi."""
+AUTO = "auto"
+"""Lumi itself chooses the assistant, or several."""
+
+
+def _require_assistant(value: str) -> str:
+    if value not in (*BUILT_IN, AUTO) and not is_own(value):
+        raise ValueError("There is no assistant with this name")
+    return value
+
+
+def is_own(assistant: str) -> bool:
+    """Whether the user has made this assistant. Its name is own: and the id of its record."""
+    return re.fullmatch(r"own:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", assistant) is not None
+
+
+Assistant = Annotated[str, AfterValidator(_require_assistant)]
+
+
+class Route(_Shape):
+    """An assistant that Lumi has chosen for a message, or for a part of it."""
+
+    assistant: Assistant
+    part: Text = Field(default="", max_length=2000)
+    """The words that are meant for it."""
+    why: Text = Field(default="", max_length=300)
+    start: int = Field(default=0, ge=0)
+    """Where its answer begins in the reply."""
+    is_done: bool = False
 
 
 class Conversation(Record):
@@ -315,6 +341,8 @@ class Message(Record):
     """A reply is incomplete until its last word is saved, so half a reply never looks finished."""
     assistant: Assistant | Literal[""] = ""
     """Who wrote the reply. It is empty for the user's own messages, and before format 3."""
+    routes: tuple[Route, ...] = Field(default=(), max_length=5)
+    """Whom Lumi has chosen, if the user left the choice to it."""
     actions: tuple[Action, ...] = ()
     problem: Text = ""
     """Why the reply could not be written or finished, in words for the user."""
@@ -350,12 +378,252 @@ class Reminder(Record):
         return Event(title=self.title, start=self.start, end=self.start, repeat=self.repeat)
 
 
+type Area = Literal["calendar", "tasks", "notes", "documents", "tables"]
+
+
+class OwnAssistant(Record):
+    """An assistant that the user has made."""
+
+    kind: Literal["assistant"] = "assistant"
+    title: Title
+    purpose: Text = Field(default="", max_length=500)
+    """What it is for. Lumi reads this when it chooses an assistant for a message."""
+    instructions: Text = Field(default="", max_length=8000)
+    areas: tuple[Area, ...] = ()
+    """What it may read."""
+    can_write: bool = False
+    """It may also change what it can read. Documents are never changed."""
+    folder: Text = Field(default="", max_length=500)
+    """The only folder from which it may read documents. Empty means all allowed folders."""
+    tools: tuple[Annotated[str, Field(max_length=100)], ...] = Field(default=(), max_length=20)
+    """The plug-ins and tool servers that it may use."""
+    is_on: bool = True
+
+    @property
+    def name(self) -> str:
+        return f"own:{self.id}"
+
+    def refuses(self, deed: str, place: str) -> str:
+        """Why this assistant may not do something, no matter what the rules say."""
+        if place.startswith("tools\\"):
+            return "" if place.split("\\")[1] in self.tools else "It was not given this tool."
+        is_file = re.match(r"[A-Za-z]:\\|/", place) is not None
+        if deed in ("write", "delete") and (is_file or not self.can_write):
+            return "It may only read." if place != "memories" else ""
+        if is_file:
+            if not {"documents", "tables"} & {*self.areas}:
+                return "It was not given any documents."
+            folder = self.folder.casefold().rstrip("\\/")
+            is_inside = place.casefold().startswith((f"{folder}\\", f"{folder}/"))
+            return "" if not folder or is_inside else f"It may only read in {self.folder}."
+        needed = {"calendar": "calendar", "tasks": "tasks", "notes": "notes", "chats": "notes"}
+        is_missing = place in needed and needed[place] not in self.areas
+        return "It was not given this area." if is_missing else ""
+
+
+# The steps of a workflow. A step may be half filled in, so that a draft can be saved. What is still
+# missing is found by core/workflows.py before anything runs.
+
+Name = Annotated[str, Field(pattern=r"^([A-Za-z_][A-Za-z0-9_]{0,39})?$")]
+"""The name of a variable. It may be empty, if the result is not needed."""
+StepId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")]
+Template = Annotated[Text, Field(max_length=8000)]
+"""A text with variables in it, such as Hello {{name}}."""
+Values = Annotated[dict[Annotated[str, Field(max_length=100)], Template], Field(max_length=30)]
+type Test = Literal["is", "is_not", "contains", "is_empty", "not_empty", "more", "less"]
+MOST_STEPS, DEEPEST = 100, 6
+
+
+class _Step(_Shape):
+    id: StepId
+    """Its name in this workflow. It stays the same when the step is moved or changed."""
+    title: Text = Field(default="", max_length=100)
+    if_fails: Literal["stop", "go_on"] = "stop"
+
+
+class AssistantStep(_Step):
+    kind: Literal["assistant"] = "assistant"
+    assistant: Text = Field(default="personal", max_length=100)
+    ask: Template = ""
+    save_as: Name = ""
+
+
+class ActionStep(_Step):
+    """Something that Lumi does itself, without a language model."""
+
+    kind: Literal["action"] = "action"
+    do: Text = Field(default="add_task", max_length=40)
+    tool: Text = Field(default="", max_length=150)
+    """For `use_tool`: the plug-in or server and its tool, such as weather/forecast."""
+    values: Values = {}
+    save_as: Name = ""
+
+
+class ConditionStep(_Step):
+    kind: Literal["condition"] = "condition"
+    left: Template = ""
+    test: Test = "not_empty"
+    right: Template = ""
+    then: tuple[Step, ...] = ()
+    otherwise: tuple[Step, ...] = ()
+
+
+class LoopStep(_Step):
+    """Do some steps for each item of a list, or again and again until something is true."""
+
+    kind: Literal["loop"] = "loop"
+    how: Literal["each", "until"] = "each"
+    over: Template = ""
+    item: Name = "item"
+    left: Template = ""
+    test: Test = "not_empty"
+    right: Template = ""
+    most: int = Field(default=20, ge=1, le=100)
+    steps: tuple[Step, ...] = ()
+
+
+class VariableStep(_Step):
+    kind: Literal["variable"] = "variable"
+    name: Name = ""
+    value: Template = ""
+
+
+class CallStep(_Step):
+    """Run another workflow in this place."""
+
+    kind: Literal["workflow"] = "workflow"
+    workflow: UUID | None = None
+    version: int | None = Field(default=None, ge=1)
+    """Always this version. Without one, it is the newest."""
+    values: Values = {}
+    save_as: Name = ""
+
+
+class ApprovalStep(_Step):
+    """Ask the user. A yes also covers the step that comes right after."""
+
+    kind: Literal["approval"] = "approval"
+    text: Template = ""
+    minutes: int = Field(default=60, ge=1, le=10_080)
+    """How long the question waits."""
+    remind: int = Field(default=30, ge=0, le=10_080)
+    """After so many minutes without an answer it rings. 0 means that it does not."""
+    then: Literal["stop", "skip", "go_on"] = "stop"
+    """What happens without an answer in time. After a no it is the same, but never `go_on`."""
+
+
+class ParallelStep(_Step):
+    """Do independent steps side by side."""
+
+    kind: Literal["parallel"] = "parallel"
+    steps: tuple[Step, ...] = ()
+
+
+type Step = Annotated[
+    AssistantStep
+    | ActionStep
+    | ConditionStep
+    | LoopStep
+    | VariableStep
+    | CallStep
+    | ApprovalStep
+    | ParallelStep,
+    Field(discriminator="kind"),
+]
+
+
+class Trigger(_Shape):
+    """What starts a workflow."""
+
+    id: StepId
+    kind: Literal["time", "file", "inbox", "event", "workflow"]
+    is_on: bool = True
+    start: Moment | None = None
+    """For a time: the first one."""
+    repeat: Repeat | None = None
+    missed: Literal["late", "merge", "drop"] = "merge"
+    """For a time that passed while Lumi was off: each one late, all as one, or none."""
+    folder: Text = Field(default="", max_length=500)
+    """For files: the folder. For a changed file it can also be one file."""
+    pattern: Text = Field(default="*", max_length=100)
+    """For files: which names count, such as *.pdf."""
+    when: Literal["starts", "ends", "added"] = "starts"
+    words: Text = Field(default="", max_length=200)
+    """For events: only those with one of these words in the title."""
+    before: int = Field(default=0, ge=0, le=1440)
+    """For events: so many minutes earlier."""
+    workflow: UUID | None = None
+    """For another workflow that has ended."""
+    result: Literal["done", "failed", "any"] = "done"
+
+    @model_validator(mode="after")
+    def fit_start(self) -> Trigger:
+        """Move the first time to a day that fits, so a new weekday is all one has to choose."""
+        if self.start and self.repeat:
+            start, repeat = self.start, self.repeat
+            for _ in range(7):
+                if not repeat.weekdays or WEEKDAYS[start.at.weekday()] in repeat.weekdays:
+                    break
+                start = Moment(at=start.at + timedelta(days=1), zone=start.zone)
+            object.__setattr__(self, "start", start)
+            Event(title="-", start=start, end=start, repeat=repeat)
+        return self
+
+
 class Workflow(Record):
-    """A routine that the user defines. M9 decides what a step contains."""
+    """A routine that the user defines."""
 
     kind: Literal["workflow"] = "workflow"
     title: Title
-    steps: tuple[dict[str, JsonValue], ...] = ()
+    description: Text = Field(default="", max_length=2000)
+    variables: Values = {}
+    """What the workflow starts with. The user can give other values for a single run."""
+    steps: tuple[Step, ...] = ()
+    triggers: tuple[Trigger, ...] = Field(default=(), max_length=20)
+    zone: Zone = "UTC"
+    """Where the user is, so that "tomorrow 09:00" means their own morning."""
+    on_failure: Literal["undo", "keep"] = "undo"
+    """If a step fails, take back what the earlier ones did, or leave it."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def limit_size(cls, values: Any) -> Any:
+        """Count first, because a very deep workflow could not even be read."""
+        level = [values.get("steps")] if isinstance(values, dict) else []
+        count = 0
+        for depth in range(DEEPEST + 2):
+            steps = [step for some in level if isinstance(some, list | tuple) for step in some]
+            count += len(steps)
+            if count > MOST_STEPS:
+                raise ValueError(f"A workflow can have at most {MOST_STEPS} steps")
+            if steps and depth >= DEEPEST:
+                raise ValueError(f"Steps can be inside each other at most {DEEPEST} levels deep")
+            plain = [
+                step if isinstance(step, dict) else getattr(step, "__dict__", {}) for step in steps
+            ]
+            level = [step.get(name) for step in plain for name in ("steps", "then", "otherwise")]
+        return values
+
+    @model_validator(mode="after")
+    def check_ids(self) -> Workflow:
+        ids = [step.id for step in every_step(self.steps)] + [item.id for item in self.triggers]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Two steps have the same id")
+        return self
+
+
+def inner_steps(step: Step) -> tuple[Step, ...]:
+    """The steps that are inside another one."""
+    if isinstance(step, ConditionStep):
+        return (*step.then, *step.otherwise)
+    return step.steps if isinstance(step, LoopStep | ParallelStep) else ()
+
+
+def every_step(steps: Iterable[Step]) -> Iterator[Step]:
+    """All steps in the order in which they are read, also those inside others."""
+    for step in steps:
+        yield step
+        yield from every_step(inner_steps(step))
 
 
 class Memory(Record):
@@ -393,6 +661,7 @@ RECORD_TYPES: dict[str, type[Record]] = {
     "project": Project,
     "reminder": Reminder,
     "workflow": Workflow,
+    "assistant": OwnAssistant,
     "memory": Memory,
 }
 
@@ -422,6 +691,20 @@ UPGRADES["conversation"].append(lambda conversation: conversation)
 UPGRADES["memory"].append(lambda memory: memory)
 # Format 3 of a memory added how sure it is, where it comes from, and its state.
 UPGRADES["memory"].append(lambda memory: memory)
+# Format 4 of a message added whom Lumi has chosen.
+UPGRADES["message"].append(lambda message: message)
+
+
+def _read_steps(workflow: dict[str, Any]) -> dict[str, Any]:
+    """In format 1, a step was not defined yet. What it says becomes a question to an assistant."""
+    workflow["steps"] = [
+        {"id": f"s{n}", "kind": "assistant", "ask": str(step.get("text") or step)[:8000]}
+        for n, step in enumerate(workflow.get("steps") or [], 1)
+    ]
+    return workflow
+
+
+UPGRADES["workflow"].append(_read_steps)
 
 
 def save_record(record: Record) -> dict[str, Any]:
@@ -469,5 +752,8 @@ def _build(kind: str, values: Mapping[str, Any], problem: str) -> Record:
             if item["loc"]
         }
         where = f" Check: {', '.join(sorted(fields))}." if fields else ""
+        whole = [item["msg"] for item in error.errors() if not item["loc"]]
+        if whole:
+            where = f" {whole[0].removeprefix('Value error, ')}."
         # "from None" because the original error could be logged with the user's text.
         raise RecordError(f"The {kind} {problem}.{where}", fields) from None

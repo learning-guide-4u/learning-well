@@ -268,7 +268,10 @@ class RunRow(Base):
     """One run of an assistant that works in several steps, such as for the notes of a meeting."""
 
     __tablename__ = "runs"
-    __table_args__ = (Index("runs_by_kind", "kind", "is_main", "created_at"),)
+    __table_args__ = (
+        Index("runs_by_kind", "kind", "is_main", "created_at"),
+        Index("runs_by_status", "kind", "status"),
+    )
 
     id: Mapped[str] = mapped_column(primary_key=True)
     kind: Mapped[str]
@@ -463,6 +466,52 @@ class AccessRow(Base):
     who: Mapped[str] = mapped_column(primary_key=True)
     files: Mapped[int]
     blocked: Mapped[int]
+
+
+class CorrectionRow(Base):
+    """The user has said which assistant is the right one for these words."""
+
+    __tablename__ = "corrections"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    words: Mapped[str]
+    wrong: Mapped[str]
+    assistant: Mapped[str]
+    created_at: Mapped[str]
+
+
+class ToolRow(Base):
+    """A plug-in or a tool server, with the tools that it had when the user looked at it."""
+
+    __tablename__ = "tools"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    """A short name, such as weather. The rules use it."""
+    kind: Mapped[str]
+    title: Mapped[str]
+    about: Mapped[str]
+    mode: Mapped[str]
+    """Ask first, only tools that read, or free."""
+    source: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """The folder of a plug-in, or the program of a server."""
+    is_on: Mapped[bool]
+    code: Mapped[str]
+    """Made from the files or the list of tools. If it changes, the user has to look again."""
+    tools: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    problem: Mapped[str]
+    added_at: Mapped[str]
+
+
+class TriggerRow(Base):
+    """What a trigger has seen already, so that each thing starts a workflow only once."""
+
+    __tablename__ = "triggers"
+
+    workflow_id: Mapped[str] = mapped_column(
+        ForeignKey("records.id", ondelete="CASCADE"), primary_key=True
+    )
+    trigger_id: Mapped[str] = mapped_column(primary_key=True)
+    state: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
 class VersionRow(Base):

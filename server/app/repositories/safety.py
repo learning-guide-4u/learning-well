@@ -342,6 +342,16 @@ class SafetyStore:
             )
             return [_operation(row) for row in rows]
 
+    async def of_source(self, source_id: UUID) -> list[Operation]:
+        """List what belongs to one reply or run, what was done last first."""
+        async with self._database.read() as session:
+            rows = await session.scalars(
+                select(OperationRow)
+                .where(OperationRow.source_id == str(source_id))
+                .order_by(OperationRow.decided_at.desc(), OperationRow.created_at.desc())
+            )
+            return [_operation(row) for row in rows]
+
     async def granted(self, who: str, rule: str, do: str, since: datetime) -> int:
         """Count how often the user has allowed this kind of thing since a time."""
         async with self._database.read() as session:

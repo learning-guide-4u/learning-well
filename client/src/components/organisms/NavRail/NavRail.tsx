@@ -36,7 +36,7 @@ export function NavRail({ groups }: { groups: NavItem[][] }) {
             <li key={path}>
               <NavLink
                 to={path}
-                end
+                end={path === '/'}
                 title={label}
                 className={({ isActive }) => classNames(styles.item, isActive && styles.active)}
               >

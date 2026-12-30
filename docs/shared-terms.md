@@ -112,6 +112,20 @@ These words have one meaning in the code, on the screens and in the API.
   the seal before it.
 - **To remove for good** takes one item out of the trash and out of the log. **To erase** removes everything.
 
+## Assistants, tools and workflows
+
+- **A route** says which assistant got which part of a message, and why. **A correction** is a message that the user has
+  sent to another assistant.
+- **An own assistant** is one that the user has made. Its name in the data begins with `own:`.
+- **A tool** is one thing that a program of somebody else can do. It comes from **a plug-in**, which is a folder with a
+  Python program, or from **a tool server**, which speaks MCP.
+- **A workflow** is a list of steps. **A trigger** starts it. **To simulate** is to go through it without changing anything.
+- **A step** is of one of these kinds: `assistant`, `action`, `condition`, `loop`, `variable`, `workflow` (another one),
+  `approval` or `parallel` (side by side).
+- **A variable** is written as `{{name}}`. A step can save its result under such a name.
+- **The state of a workflow run:** `waiting`, `running`, `asking` (it waits for the user), `done`, `failed`, `stopped` or
+  `undone`.
+
 ## Allowed folders
 
 Lumi can only use folders that the user has allowed. There is one gate for this, in

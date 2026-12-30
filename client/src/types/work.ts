@@ -8,7 +8,7 @@ export type JobStatus =
 
 export interface Job {
   id: string;
-  kind: 'reminder' | 'briefing' | 'import' | 'index' | 'run';
+  kind: 'reminder' | 'briefing' | 'import' | 'index' | 'run' | 'workflow';
   title: string;
   priority: Priority;
   /** Retrying means that it failed and gets another try. Failed means that it gave up. */
@@ -90,8 +90,16 @@ export interface Chat {
   used_at: string;
 }
 
-export type Assistant =
-  'general' | 'personal' | 'calendar' | 'tasks' | 'documents' | 'research' | 'tables';
+/** One of Lumi's own, such as "calendar", one of the user, such as "own:<id>", or "auto". */
+export type Assistant = string;
+
+/** Who took a message, or a part of it, and why. */
+export interface Route {
+  assistant: Assistant;
+  part: string;
+  why: string;
+  is_done: boolean;
+}
 
 /** Something that an assistant did, such as moving an event, or a source that it used. */
 export interface Action {
@@ -122,7 +130,9 @@ export interface Message extends SavedRecord {
   text: string;
   state: ReplyEnd;
   /** Who wrote it. Empty for the user's own messages, and for old ones. */
-  assistant: Assistant | '';
+  assistant: Assistant;
+  /** If Lumi has chosen: who did what. */
+  routes: Route[];
   actions: Action[];
   /** Why the reply could not be written or finished. */
   problem: string;
@@ -151,6 +161,7 @@ export interface ReplyLine {
   round: number;
   /** All of them so far, not only new ones. */
   actions: Action[];
+  routes: Route[];
   /** What happens behind the scenes, such as that another model is asked. */
   note: string;
   problem: string;
@@ -164,5 +175,7 @@ export type News =
   | { about: 'upload'; item: Upload | null }
   /** A step of an assistant has begun or ended. */
   | { about: 'run'; item: { id: string; kind: RunKind } }
+  /** A step of a workflow has begun or ended. */
+  | { about: 'workflow'; item: { id: string; workflow: string } }
   /** Something waits for the user, or was decided. */
   | { about: 'safety'; item: { waiting: number; alerts: number } };

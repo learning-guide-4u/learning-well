@@ -14,6 +14,7 @@ from app.services.answers import Answers
 from app.services.chat import ChatService
 from app.services.choices import Choices
 from app.services.contradictions import Contradictions
+from app.services.extensions import Extensions
 from app.services.files import FileService
 from app.services.gateway import Gateway
 from app.services.jobs import JobRunner
@@ -22,9 +23,13 @@ from app.services.leaving import Leaving
 from app.services.meetings import Meetings
 from app.services.memories import Memories
 from app.services.quality import Quality
+from app.services.router import EntryPoint
+from app.services.routines import Routines
 from app.services.runs import Runs
 from app.services.safety import Safety
+from app.services.triggers import Triggers
 from app.services.uploads import UploadService
+from app.services.workflows import Workflows
 
 _bearer = HTTPBearer(auto_error=False, description="The access_token from POST /api/v1/session")
 
@@ -197,3 +202,43 @@ def get_leaving(request: Request) -> Leaving:
 
 
 Leave = Annotated[Leaving, Depends(get_leaving)]
+
+
+def get_extensions(request: Request) -> Extensions:
+    extensions: Extensions = request.app.state.extensions
+    return extensions
+
+
+Extended = Annotated[Extensions, Depends(get_extensions)]
+
+
+def get_entry(request: Request) -> EntryPoint:
+    entry: EntryPoint = request.app.state.entry
+    return entry
+
+
+Entry = Annotated[EntryPoint, Depends(get_entry)]
+
+
+def get_workflows(request: Request) -> Workflows:
+    workflows: Workflows = request.app.state.workflows
+    return workflows
+
+
+Flows = Annotated[Workflows, Depends(get_workflows)]
+
+
+def get_triggers(request: Request) -> Triggers:
+    triggers: Triggers = request.app.state.triggers
+    return triggers
+
+
+Starters = Annotated[Triggers, Depends(get_triggers)]
+
+
+def get_routines(request: Request) -> Routines:
+    routines: Routines = request.app.state.routines
+    return routines
+
+
+Sharing = Annotated[Routines, Depends(get_routines)]

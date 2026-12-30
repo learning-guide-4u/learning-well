@@ -19,8 +19,12 @@ from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-type Deed = Literal["read", "write", "delete", "send", "spend", "reveal"]
-type RuleAction = Literal["any", "read", "write", "read_write", "delete", "send", "spend", "reveal"]
+from app.core.records import is_own
+
+type Deed = Literal["read", "write", "delete", "send", "use", "spend", "reveal"]
+type RuleAction = Literal[
+    "any", "read", "write", "read_write", "delete", "send", "use", "spend", "reveal"
+]
 type Decision = Literal["allow", "ask", "block", "only"]
 
 WHO = {
@@ -37,6 +41,9 @@ WHO = {
     "email": "Email assistant",
     "memory": "Memory",
     "knowledge": "Knowledge",
+    "workflow": "Workflows",
+    "router": "Entry point",
+    "outside": "Other programs (MCP)",
 }
 """Everything in Lumi that acts by itself. Knowledge reads the folders that can be searched."""
 AREAS = {
@@ -47,14 +54,21 @@ AREAS = {
     "memories": "what Lumi remembers",
     "files": "files",
     "people": "other people",
+    "tools": "plug-ins and outside tools",
 }
 """The places that are not a folder. "files" means all files in the allowed folders."""
+OWN_NAMES: dict[str, str] = {}
+"""What the user's own assistants are called. services/extensions.py keeps it up to date."""
 ANYWHERE = "*"
 # Which kinds of action a rule covers. "any" leaves out costs, because they have no place.
 _COVERS: dict[str, tuple[str, ...]] = {
-    "any": ("read", "write", "delete", "send"),
+    "any": ("read", "write", "delete", "send", "use"),
     "read_write": ("read", "write"),
 }
+
+
+def name_of(who: str) -> str:
+    return WHO.get(who) or OWN_NAMES.get(who) or ("An own assistant" if is_own(who) else who)
 
 
 class Rule(BaseModel):
@@ -72,7 +86,7 @@ class Rule(BaseModel):
     @field_validator("who")
     @classmethod
     def know_who(cls, value: str) -> str:
-        if value not in WHO:
+        if value not in WHO and not is_own(value):
             raise ValueError("Lumi has no assistant with this name")
         return value
 
@@ -97,6 +111,12 @@ class Rule(BaseModel):
             raise ValueError("This kind of action has no place. Use * for anything")
         if self.action in ("spend", "reveal") and self.decision == "only":
             raise ValueError("Only here needs an action that has a place")
+        if (
+            self.action == "use"
+            and self.where not in (ANYWHERE, "tools")
+            and not is_tool(self.where)
+        ):
+            raise ValueError("Using a tool needs a place such as tools\\weather")
         if self.decision == "only" and self.where == ANYWHERE:
             raise ValueError("Only here needs a place, such as a folder")
         return self
@@ -130,6 +150,8 @@ def pattern_problem(where: str) -> str:
     """Say what is wrong with a place in words for the user, or return nothing."""
     if where == ANYWHERE or where in AREAS:
         return ""
+    if is_tool(where):
+        return "" if re.fullmatch(r"tools(\\[\w.*-]+){1,2}", where) else "Write tools\\name\\tool"
     if re.search(r"\[[^\]]*$", where):
         return "This pattern is not valid. Close the bracket or remove it"
     if ".." in where.split("\\"):
@@ -140,6 +162,11 @@ def pattern_problem(where: str) -> str:
     return ""
 
 
+def is_tool(place: str) -> bool:
+    """Such as tools\\weather\\forecast."""
+    return place.lower().startswith("tools\\")
+
+
 def fits(where: str, place: str) -> bool:
     """Whether a place is covered. A folder without a star covers everything in it too."""
     if where in (ANYWHERE, place):
@@ -147,7 +174,8 @@ def fits(where: str, place: str) -> bool:
     if place in AREAS:
         return False
     if where in AREAS:
-        return where == "files"  # Every place that is not an area is the path of a file.
+        # Every place that is not an area is a tool, or the path of a file.
+        return where == ("tools" if is_tool(place) else "files")
     pattern, path = where.casefold().rstrip("\\"), place.casefold()
     folder = pattern.removesuffix("\\*")
     if not re.search(r"[*?\[]", folder):
@@ -164,7 +192,7 @@ def decide(rules: Iterable[Rule], who: str, deed: Deed, place: str) -> Verdict:
     only = [rule for rule in fitting if rule.decision == "only"]
     if only and not any(rule in there for rule in only):
         names = ", ".join(rule.where for rule in only[:3])
-        why = f"The rule {only[0].name} lets {WHO.get(who, who)} do this only in {names}."
+        why = f"The rule {only[0].name} lets {name_of(who)} do this only in {names}."
         return Verdict("block", only[0].name, why)
     if not there:
         return Verdict("ask", "No rule", "No rule covers this, so Lumi asks first.")

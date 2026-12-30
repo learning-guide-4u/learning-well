@@ -90,9 +90,11 @@ export interface RecordUpdate {
   /** The version that the user started from. */
   baseVersion: number;
   changes: object;
+  /** What the user calls this version. */
+  remark?: string;
 }
 
-export interface EventUpdate extends Omit<RecordUpdate, 'changes'> {
+export interface EventUpdate extends Omit<RecordUpdate, 'changes' | 'remark'> {
   /** The time that the user chose, named by the day of its calendar item. */
   day: string;
   scope: Scope;
@@ -138,6 +140,8 @@ export const lumiApi = createApi({
     'Safety',
     'Approvals',
     'Rules',
+    'Extensions',
+    'FlowRuns',
   ],
   endpoints: (build) => ({
     /** Cheap and not recorded by the backend, so it can be called often. */
@@ -296,10 +300,10 @@ export const lumiApi = createApi({
       invalidatesTags: refreshRecords,
     }),
     updateRecord: build.mutation<LumiRecord, RecordUpdate>({
-      query: ({ id, saveId, baseVersion, changes }) => ({
+      query: ({ id, saveId, baseVersion, changes, remark }) => ({
         path: `${RECORDS}/${id}`,
         method: 'PATCH',
-        body: { save_id: saveId, base_version: baseVersion, changes },
+        body: { save_id: saveId, base_version: baseVersion, changes, remark },
       }),
       transformResponse: toRecord,
       invalidatesTags: refreshRecords,

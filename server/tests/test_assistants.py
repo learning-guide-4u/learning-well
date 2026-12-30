@@ -162,8 +162,8 @@ def test_each_assistant_has_only_its_tools(client: TestClient, fakes: FakeModels
         say(client, "Hello", name)
         tools[name] = set(fakes.asked[-1][2])
     reading = {"read_calendar", "list_tasks", "search", "remember", "forget"}
-    calendar = {"add_event", "change_event", "cancel_event"}
-    tasks = {"add_task", "change_task", "delete_task"}
+    calendar = {"add_reminder", "add_event", "change_event", "cancel_event"}
+    tasks = {"add_reminder", "add_task", "change_task", "delete_task"}
     search = {"search_documents", "read_around"}
     tables = {"list_tables", "calculate"}
     learning = {"remember", "forget"}

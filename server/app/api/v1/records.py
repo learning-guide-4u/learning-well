@@ -11,7 +11,16 @@ from fastapi import APIRouter, Query
 
 from app.api.dependencies import Records, Store
 from app.api.errors import ApiError, ErrorCode
-from app.core.records import Event, Note, Project, Reminder, Role, Task
+from app.core.records import (
+    Event,
+    Note,
+    OwnAssistant,
+    Project,
+    Reminder,
+    Role,
+    Task,
+    Workflow,
+)
 from app.repositories.records import Query as Search
 from app.repositories.records import Sort
 from app.schemas.records import (
@@ -58,7 +67,7 @@ async def list_records(query: Annotated[ListQuery, Query()], records: Records) -
 
 @router.post("/records", status_code=201)
 async def create_record(body: CreateRequest, records: Records) -> RecordResponse:
-    """Save a new task, note, project or reminder."""
+    """Save a new task, note, project, reminder, workflow or own assistant."""
     now = datetime.now(UTC)
     own = {"id": body.save_id, "version": 1, "created_at": now, "updated_at": now}
     record = body.record.model_copy(update=own)
@@ -79,7 +88,12 @@ async def update_record(record_id: UUID, body: ChangeRequest, records: Records) 
     """
     await _require_editable(records, record_id)
     record = await records.update(
-        record_id, body.base_version, body.changes, Role.USER, str(body.save_id)
+        record_id,
+        body.base_version,
+        body.changes,
+        Role.USER,
+        str(body.save_id),
+        body.remark or None,
     )
     return RecordResponse(record=record)
 
@@ -145,6 +159,7 @@ async def read_trash(records: Records, store: Store) -> TrashResponse:
 
 
 async def _require_editable(records: Records, record_id: UUID) -> None:
-    if not isinstance(await records.get(record_id), Task | Note | Project | Reminder):
-        message = "Only tasks, notes, projects and reminders can be changed here."
+    kinds = Task | Note | Project | Reminder | Workflow | OwnAssistant
+    if not isinstance(await records.get(record_id), kinds):
+        message = "This kind of item cannot be changed here."
         raise ApiError(400, ErrorCode.REFUSED, message)

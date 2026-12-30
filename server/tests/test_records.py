@@ -175,10 +175,13 @@ def test_every_saved_sample_still_loads() -> None:
 def test_format_1_samples_keep_every_value() -> None:
     for saved in json.loads((SAMPLES / "records_format_1.json").read_text(encoding="utf-8")):
         now = save_record(load_record(saved))
-        changed = {"format", "project"}  # The project of a task became an id.
+        # The project of a task became an id, and the steps of a workflow have more parts.
+        changed = {"format", "project", "steps"}
         assert {name: now[name] for name in saved.keys() - changed} == {
             name: saved[name] for name in saved.keys() - changed
         }
+        steps = [step["ask"] for step in now.get("steps", [])]
+        assert steps == [step["text"] for step in saved.get("steps", [])]
         assert bool(saved.get("project")) == bool(now.get("project_id"))
 
 

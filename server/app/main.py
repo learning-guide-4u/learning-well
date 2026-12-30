@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from functools import partial
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,7 +16,19 @@ from app.api.dependencies import require_session
 from app.api.errors import ErrorResponse, add_error_handlers
 from app.api.protection import VERSIONS, ApiVersion, Guard
 from app.api.requests import RUN_ID_HEADER, RequestMiddleware
-from app.api.v1 import calendar, chat, documents, files, hooks, models, session, system, work
+from app.api.v1 import (
+    calendar,
+    chat,
+    documents,
+    extensions,
+    files,
+    hooks,
+    models,
+    session,
+    system,
+    work,
+    workflows,
+)
 from app.api.v1 import records as record_routes
 from app.api.v1 import runs as run_routes
 from app.api.v1 import safety as safety_routes
@@ -33,6 +46,7 @@ from app.repositories.runs import RunStore
 from app.repositories.safety import SafetyStore
 from app.repositories.usage import UsageStore
 from app.repositories.work import Job, WorkStore
+from app.repositories.workflows import WorkflowStore
 from app.services.answers import Answers
 from app.services.assistants import Assistants
 from app.services.chat import ChatService
@@ -41,6 +55,7 @@ from app.services.connections import Connections
 from app.services.contradictions import Contradictions
 from app.services.document_tools import DocumentTools
 from app.services.emails import Emails
+from app.services.extensions import Extensions
 from app.services.files import FileService
 from app.services.gateway import Gateway
 from app.services.hooks import HookRunner
@@ -53,13 +68,17 @@ from app.services.meetings import Meetings
 from app.services.memories import Memories
 from app.services.quality import Quality
 from app.services.retrieval import Retrieval
+from app.services.router import EntryPoint
+from app.services.routines import Routines
 from app.services.runs import Runs
 from app.services.safety import Safety
 from app.services.schedules import write_briefing
 from app.services.settings import follow_settings_file
 from app.services.shield import Privacy
 from app.services.slides import Slides
+from app.services.triggers import Triggers
 from app.services.uploads import UploadService
+from app.services.workflows import Workflows
 
 
 def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> FastAPI:
@@ -82,8 +101,11 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     quality = Quality(document_store, retrieval)
     reading = partial(DocumentTools, retrieval, connections, contradictions)
     memories = Memories(MemoryStore(database), records, gateway, contradictions, store, safety)
-    assistants = Assistants(records, gateway, reading, memories, safety)
-    replies = ChatService(records, store, assistants)
+    workflow_store = WorkflowStore(database)
+    own = Extensions(workflow_store, records, file_service, safety)
+    assistants = Assistants(records, gateway, reading, memories, safety, own)
+    entry = EntryPoint(workflow_store, records, gateway, own, assistants)
+    replies = ChatService(records, store, entry)
     run_store = RunStore(database)
     meetings = Meetings(run_store, records, safety)
     recipes = {
@@ -92,6 +114,14 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         "email": Emails(retrieval, memories, safety),
     }
     runs = Runs(run_store, work_store, gateway, feed, recipes, safety)  # type: ignore[arg-type]
+
+    flows = Workflows(
+        runs, work_store, records, file_service, gateway, own, assistants, safety, feed
+    )
+    file_service.plugin_folders = lambda: [
+        Path(item.source["folder"]) for item in own.sets if item.kind == "plugin"
+    ]
+    triggers = Triggers(flows, workflow_store, records, hook_store)
 
     async def names_in_files() -> set[str]:
         found = await asyncio.to_thread(index.names, await retrieval.choice())
@@ -113,6 +143,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         "import": Worker(uploads.import_documents),
         "index": Worker(knowledge.work),
         "run": Worker(runs.work),
+        "workflow": Worker(flows.work),
     }
     jobs = JobRunner(work_store, store, feed, workers, uploads.tidy)
 
@@ -122,6 +153,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
 
     knowledge.start_jobs, knowledge.after_run = jobs.look_now, after_indexing
     runs.start_jobs, runs.cancel_job = jobs.look_now, jobs.cancel
+    flows.start_jobs = jobs.look_now
 
     tasks: list[asyncio.Task[None]] = []
 
@@ -130,11 +162,13 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         works = (
             follow_settings_file(store),
             keep_tidy(records, store, usage, safety.store),
-            HookRunner(hook_store, store).run(),
+            HookRunner(hook_store, store, triggers.hear).run(),
             jobs.run(),
             knowledge.watch(),
             memories.watch(),
             safety.watch(),
+            own.watch(),
+            triggers.watch(),
         )
         tasks.extend(asyncio.create_task(work) for work in works)
 
@@ -143,11 +177,13 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
             task.cancel()
         await asyncio.gather(*tasks, *replies.end_all(), return_exceptions=True)
         tasks.clear()
+        await own.close_all()
         await gateway.saved()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await asyncio.to_thread(clear_exports, store.current.data_folder)
+        await own.refresh()
         start_all()
         yield
         await stop_all()
@@ -175,6 +211,11 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     app.state.memories = memories
     app.state.gateway = gateway
     app.state.safety = safety
+    app.state.extensions = own
+    app.state.entry = entry
+    app.state.workflows = flows
+    app.state.triggers = triggers
+    app.state.routines = Routines(flows, records, gateway, own)
     app.state.leaving = Leaving(database, store, index, safety, stop_all, start_all)
     app.state.choices = Choices(gateway, store)
 
@@ -214,7 +255,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     v1.include_router(session.sign_in_router)
     routers = (
         session, system, record_routes, calendar, files, hooks, chat, models, work, documents,
-        run_routes, safety_routes,
+        run_routes, safety_routes, extensions, workflows,
     )  # fmt: skip
     for router in (module.router for module in routers):
         v1.include_router(router, dependencies=[Depends(require_session)])

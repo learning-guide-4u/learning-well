@@ -356,3 +356,48 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 311 | What erasing cannot reach | Exports that were downloaded, copies by other programs, what a provider keeps, and old copies inside an SSD | Lumi has no access to them, so the user is told | Decided |
 | 312 | Which word confirms erasing | `ERASE`, in capital letters | The design asks for a typed word. It must not happen by a click | Decided |
 | 313 | What `undo-upgrade` loses in this step | The questions, the log, the labels and the alerts. What the assistants did stays. The new settings in `settings.json` must be taken out by hand | The older release does not know them | Decided |
+
+## M9
+
+| # | Gap | Answer | Why | Status |
+|---|---|---|---|---|
+| 314 | How the right assistant is found | First by earlier corrections, then by a model, and without a model by words | It must work, a little worse, even when no model answers | Decided |
+| 315 | When an earlier correction decides alone | If the new message has at least three quarters of its words in common. If less is alike, it is only an example for the model | One correction must not pull unrelated messages along | Decided |
+| 316 | What happens if a message is for several assistants | Each answers its part, one after the other, in one reply | The user has written one message and expects one answer | Decided |
+| 317 | What "none fits" means | Lumi says so, offers to add an assistant or a tool, and lets no model make something up | The brief asks to admit it | Decided |
+| 318 | What a correction does | The same message goes to the chosen assistant, and Lumi remembers it until the user removes it | The user wants the answer now, and not to say it twice | Decided |
+| 319 | What an own assistant may do | Only what its card says: areas, one folder, tools, and changing things or not. The rules count on top | The user should see at one glance what it can reach | Decided |
+| 320 | Where a plug-in comes from | A folder that Lumi may use, with a file `plugin.json` and one Python file | It is easy to read and needs no store | Decided |
+| 321 | What a plug-in may reach | Its own folder, writing only in `data` in it. No network, no other programs, no keys, 30 seconds | The brief asks for a restricted folder | Decided |
+| 322 | Whether plug-ins may be added on the screen, although scripts for hooks may not | Yes. A plug-in runs inside the guard and asks before each use, a script does neither | Otherwise the screen of the design would be useless | Decided |
+| 323 | What happens if a plug-in or the tools of a server change | They are switched off until the user has looked at them | What was allowed is no longer what would run | Decided |
+| 324 | Which tool servers can be connected | Those that Lumi starts on this computer and talks to over standard input and output | A server with a web address would receive data over the internet, which the user has not agreed to | Decided |
+| 325 | How far a server is trusted | Not at all. Its texts count as those of a stranger, and each use asks first | Its own word "only reads" cannot be checked | Decided |
+| 326 | What Lumi offers to other programs | Reading tasks, calendar and notes, with `python -m app mcp`. The rules count, as for everybody | The brief names it as optional. Reading is enough to be useful | Decided |
+| 327 | What a workflow consists of | Assistant, action, condition, loop, variable, sub-workflow, approval, and side by side | The brief names the first seven. The last one is optional | Decided |
+| 328 | How values get from step to step | A step can save its result under a name, and later steps write `{{name}}` | It is readable without knowing a language | Decided |
+| 329 | How long a loop runs | At most as often as the step says, up to a fixed limit. A whole run also has a limit | A mistake must not cost money all night | Decided |
+| 330 | Whether a workflow with mistakes can be saved | Yes, but it does not start | Nobody should lose work because it is not finished | Decided |
+| 331 | When a real run is allowed | After a successful simulation of exactly this content. A new title or description needs none | The brief asks for it before the first real run. A change makes a new workflow | Decided |
+| 332 | What the simulation does | It reads, and asks the model if the user wants that. It changes nothing, and each question counts as yes | Otherwise the steps after a question would never be seen | Decided |
+| 333 | How long an approval waits | 60 minutes, or as the step says. If wanted, it rings once before the end | A question at night should not block forever | Decided |
+| 334 | What a no, or no answer, does | The run stops, or leaves out the next step, as the step says. After silence it can also go on, but then the rules decide about the next step | Silence is never a yes | Decided |
+| 335 | What a yes covers | Exactly the next step, which was shown | The user has seen only this one | Decided |
+| 336 | Which failures are tried again | Those that can pass, such as no connection. Up to three tries | A wrong value is still wrong the second time | Decided |
+| 337 | What is taken back after a failure | Everything the run has changed, the newest first. The workflow can also say "keep" | Half a routine is worse than none | Decided |
+| 338 | What happens with steps that cannot be taken back | They are named in the history and in the message | The user must know what to put right by hand | Decided |
+| 339 | Whether a run can go on after it was taken back | No, it must start again | Its earlier results are gone | Decided |
+| 340 | What happens to a tool that was at work when Lumi stopped | It counts as failed, and the user decides | Nobody can know if it was done | Decided |
+| 341 | Which version a run uses | The one with which it began, also of the workflows inside it | A change must not alter a run half-way | Decided |
+| 342 | What starts a workflow | A time, a changed file, a new file, a calendar event, or another workflow that ended | The brief asks for more than schedules | Decided |
+| 343 | What counts when a trigger is switched on | Only what comes after it. Files that are already there do not start anything | A folder with 500 files must not start 500 runs | Decided |
+| 344 | What happens with starts that were missed | Times as chosen in the trigger, files all, events of the last 24 hours | An old event helps nobody | Decided |
+| 345 | How a workflow is kept from starting itself again and again | At most 60 starts in an hour, 20 at one look, and five workflows one after the other | Two workflows could start each other for ever | Decided |
+| 346 | How the user hears about a failure at night | Lumi rings, as with a reminder, and names the step | Nobody looks at the history every morning | Decided |
+| 347 | What a shared file holds | The workflow, those inside it, and its own assistants. No folders, and no results | Folders of this computer say something about the user | Decided |
+| 348 | How a workflow from somebody else arrives | Switched off, after the user has read its steps. Orders in it are pointed out. It must be simulated here | It is a program of a stranger | Decided |
+| 349 | How an email step works | It makes a draft as a note. Lumi sends nothing | There is no mailbox in Lumi, as decided in M7 | Decided |
+| 350 | How far undo goes in the builder | 200 steps, until the page is closed. Typing in one field is one step | The brief of the screens asks for it | Decided |
+| 351 | What two windows with the same workflow do | The second save is stopped, and the user can put it on top. Both versions stay in the history | Nobody's work may vanish | Decided |
+| 352 | How the drawing is made | Plain SVG and buttons, without a library | The project uses no such libraries, and the brief names it as optional | Decided |
+| 353 | What `undo-upgrade` loses in this step | Corrections, plug-ins, servers, own assistants, workflows and their runs. What they did stays | The older release does not know them | Decided |

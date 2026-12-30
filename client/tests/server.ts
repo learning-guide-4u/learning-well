@@ -4,6 +4,7 @@ import type { Setting, SettingsChanges, Status } from '@/types/api';
 import type { Usage } from '@/types/models';
 import type { Safety } from '@/types/safety';
 import type { JobPage } from '@/types/work';
+import type { Extensions } from '@/types/workflows';
 
 export const BACKEND = 'http://127.0.0.1:8000';
 /** The API token, used only to sign in. */
@@ -22,6 +23,7 @@ export const SETTINGS_URL = `${BACKEND}/api/v1/settings`;
 export const JOBS_URL = `${BACKEND}/api/v1/jobs`;
 export const USAGE_URL = `${BACKEND}/api/v1/usage`;
 export const SAFETY_URL = `${BACKEND}/api/v1/safety`;
+export const EXTENSIONS_URL = `${BACKEND}/api/v1/extensions`;
 export const LIVE_URL = `${BACKEND}/api/v1/live`;
 
 export const status: Status = {
@@ -56,6 +58,17 @@ export const quiet: Safety = {
   alerts: 0,
   dry_run: false,
   names: { tasks: 'Task assistant', email: 'Email assistant', files: 'Files' },
+};
+
+export const builtIn: Extensions = {
+  names: {
+    personal: 'Personal assistant',
+    calendar: 'Calendar assistant',
+    email: 'Email assistant',
+  },
+  assistants: [],
+  tools: [],
+  corrections: [],
 };
 
 const nothing = { usd: '0.00', replies: 0, calls: 0, failed_calls: 0, failed_usd: '0.00' };
@@ -126,6 +139,7 @@ export const server = setupServer(
   // Every screen shows the cost of today and the number of jobs, and follows the news.
   http.get(USAGE_URL, () => HttpResponse.json(noUsage)),
   http.get(SAFETY_URL, () => HttpResponse.json(quiet)),
+  http.get(EXTENSIONS_URL, () => HttpResponse.json(builtIn)),
   http.get(JOBS_URL, () => HttpResponse.json(noJobs)),
   http.get(LIVE_URL, () => linesAnswer([{ about: 'start' }])),
   http.get(SETTINGS_URL, () => HttpResponse.json({ settings })),

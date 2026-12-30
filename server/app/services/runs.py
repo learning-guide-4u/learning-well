@@ -195,7 +195,7 @@ class Flow:
                 step.status = "done"
             except Exception as error:
                 step.status, step.output = "failed", None
-                step.problem, step.is_temporary = _explain(error)
+                step.problem, step.is_temporary = explain_problem(error)
             step.ms = round((monotonic() - started) * 1000)
             step.cost, step.model = saved.cost + tools.cost, tools.model
             seen.add(result=step.status)
@@ -273,7 +273,7 @@ def reviews() -> list[str]:
     return [f"{what} {n}" for n in range(1, MOST_ROUNDS + 1) for what in ("check", "revise")]
 
 
-def _explain(error: Exception) -> tuple[str, bool]:
+def explain_problem(error: Exception) -> tuple[str, bool]:
     """Say in plain words what went wrong, and whether it can go away by itself."""
     if isinstance(error, AllFailedError):
         return str(error), any(item.reason in SHORT_PROBLEMS for item in error.tries)
@@ -429,7 +429,7 @@ class Runs:
 
     async def remove(self, run_id: UUID) -> None:
         """Delete a run. With the main one, its replays go too. Tasks that it added stay."""
-        run = await self.store.run(run_id)
+        run = await self.get(run_id)
         gone = await self.store.family(run.root_id) if run.is_main else [run]
         for item in gone:
             await self.stop(item.id)
@@ -437,7 +437,10 @@ class Runs:
         self._tell(run)
 
     async def get(self, run_id: UUID) -> Run:
-        return await self.as_it_is(await self.store.run(run_id))
+        run = await self.store.run(run_id)
+        if run.kind == "workflow":  # services/workflows.py takes care of these.
+            raise NotFoundError("This run does not exist.")
+        return await self.as_it_is(run)
 
     async def as_it_is(self, run: Run) -> Run:
         """If the job of a run was stopped somewhere else, the run has stopped too."""

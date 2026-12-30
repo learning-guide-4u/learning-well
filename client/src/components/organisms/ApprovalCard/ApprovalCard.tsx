@@ -34,7 +34,11 @@ export function useDecision() {
     else if (first) {
       const isOne = result.data.length === 1;
       toast({
-        text: isOne ? `Done: ${first.title}` : `Done: ${result.data.length} actions`,
+        text: isQuestion(first)
+          ? 'The workflow goes on.'
+          : isOne
+            ? `Done: ${first.title}`
+            : `Done: ${result.data.length} actions`,
         action:
           isOne && first.can_undo ? { label: 'Undo', onClick: () => void undo(first) } : undefined,
       });
@@ -53,6 +57,9 @@ export function useUndo() {
     else toast({ text: `Taken back: ${operation.title}` });
   };
 }
+
+/** A workflow asks in the words of the user. That is a question, and no action. */
+const isQuestion = ({ deed }: Operation) => deed === 'approve';
 
 interface ApprovalCardProps {
   /** Those that belong together are decided together. */
@@ -87,7 +94,7 @@ export function ApprovalCard({ operations, isDry = false, onDecided }: ApprovalC
     <div className={styles.card}>
       <p className={styles.asked}>
         {name}
-        {first.asked && <> · you asked: “{first.asked}”</>}
+        {first.asked && !isQuestion(first) && <> · you asked: “{first.asked}”</>}
       </p>
       <ul className={styles.items}>
         {operations.map((operation) => (
@@ -101,9 +108,16 @@ export function ApprovalCard({ operations, isDry = false, onDecided }: ApprovalC
           </li>
         ))}
       </ul>
-      <Button variant="ghost" icon="eye" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
-        {isOpen ? 'Hide the preview' : 'Preview as a dry run'}
-      </Button>
+      {!isQuestion(first) && (
+        <Button
+          variant="ghost"
+          icon="eye"
+          aria-expanded={isOpen}
+          onClick={() => setIsOpen(!isOpen)}
+        >
+          {isOpen ? 'Hide the preview' : 'Preview as a dry run'}
+        </Button>
+      )}
       {first.why && (
         <p className={styles.why} data-calm={isDry || undefined}>
           <Icon name="shield-alert" />
@@ -117,7 +131,9 @@ export function ApprovalCard({ operations, isDry = false, onDecided }: ApprovalC
         <Pill tone={tone} dot>
           {risk}
         </Pill>
-        {!isDry && first.expires_at && <TimeLeft end={first.expires_at} />}
+        {!isDry && first.expires_at && (
+          <TimeLeft end={first.expires_at} isQuestion={isQuestion(first)} />
+        )}
       </p>
       {problem && (
         <Notice tone="error" icon="circle-alert" title="Not done.">
@@ -144,14 +160,14 @@ export function ApprovalCard({ operations, isDry = false, onDecided }: ApprovalC
   );
 }
 
-function TimeLeft({ end }: { end: string }) {
+function TimeLeft({ end, isQuestion }: { end: string; isQuestion: boolean }) {
   const now = useNow(1000);
+  // What a workflow does without an answer is written in the workflow.
+  const after = isQuestion ? '' : 'No answer counts as no.';
   return (
     <span className={styles.time}>
       <Icon name="timer" size={14} />
-      {Date.parse(end) > now
-        ? `Expires in ${timeUntil(end, now)}. No answer counts as no.`
-        : 'Too late. No answer counts as no.'}
+      {Date.parse(end) > now ? `Expires in ${timeUntil(end, now)}. ${after}` : `Too late. ${after}`}
     </span>
   );
 }
@@ -203,6 +219,7 @@ export function inGroups(operations: Operation[]): Operation[][] {
 
 export function titleOf(group: Operation[], isDry = false): string {
   const [first] = group;
-  if (first && group.length === 1) return isDry ? first.title : wish(first.title);
+  if (first && group.length === 1)
+    return isDry || isQuestion(first) ? first.title : wish(first.title);
   return `Lumi ${isDry ? 'would' : 'wants to'} do ${group.length} things`;
 }

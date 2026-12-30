@@ -19,7 +19,17 @@ from uuid import UUID, uuid5, uuid7
 
 from app.core.errors import LumiError
 from app.core.observability import recorder
-from app.core.records import Action, Assistant, Conversation, Message, Note, Role, Task
+from app.core.records import (
+    AUTO,
+    Action,
+    Assistant,
+    Conversation,
+    Message,
+    Note,
+    Role,
+    Route,
+    Task,
+)
 from app.core.settings import SettingsStore
 from app.repositories.records import NotFoundError, Query, RecordStore, Sort
 
@@ -46,6 +56,10 @@ class Turn:
     actions: tuple[Action, ...] = ()
     act: Callable[[Action], None] = lambda _: None
     """Tells the chat at once what was done, so that it is known even if the reply is stopped."""
+    choose: Callable[[tuple[Route, ...]], None] = lambda _: None
+    """Tells the chat which assistants Lumi has chosen."""
+    part: str = ""
+    """If several assistants share a message: what this one should do, and what others said."""
 
 
 @dataclass(frozen=True)
@@ -71,6 +85,7 @@ class Line:
     actions: list[Action] = field(default_factory=list)
     note: str = ""
     problem: str = ""
+    routes: list[Route] = field(default_factory=list)
 
 
 class ReplySource(Protocol):
@@ -127,6 +142,7 @@ class _Reply:
         self.text = text
         self.zone = zone
         self.actions = message.actions
+        self.routes = message.routes
         self.round = 0
         self.note = ""
         self.problem = ""
@@ -162,7 +178,7 @@ class ChatService:
         text: str,
         conversation_id: UUID | None,
         save_id: UUID,
-        assistant: Assistant = "personal",
+        assistant: Assistant = AUTO,
         zone: str = "UTC",
     ) -> tuple[Message, Message]:
         """Save what the user wrote, and start the reply. Repeating it changes nothing."""
@@ -244,6 +260,7 @@ class ChatService:
                 round + 1,
                 [*saved.actions],
                 problem=saved.problem,
+                routes=[*saved.routes],
             )
             return
         live.readers += 1
@@ -252,8 +269,10 @@ class ChatService:
                 news, end, text = live.news, live.end, live.text
                 if live.round != round:
                     start, round = 0, live.round
-                actions = [*live.actions]
-                yield Line(len(text), text[start:], end, round, actions, live.note, live.problem)
+                yield Line(
+                    len(text), text[start:], end, round, [*live.actions], live.note, live.problem,
+                    [*live.routes],
+                )  # fmt: skip
                 start = max(start, len(text))
                 if end:
                     return
@@ -314,6 +333,7 @@ class ChatService:
             live.text,
             live.actions,
             partial(self._act, live),
+            partial(self._choose, live),
         )
         updates = self.source.write(turn)
         next_update = asyncio.ensure_future(anext(updates, None))
@@ -356,6 +376,11 @@ class ChatService:
         live.actions = (*live.actions, action)
         live.tell()
 
+    @staticmethod
+    def _choose(live: _Reply, routes: tuple[Route, ...]) -> None:
+        live.routes = routes
+        live.tell()
+
     async def _save(self, live: _Reply, state: End) -> None:
         saved = await self._records.update(
             live.message.id,
@@ -364,6 +389,7 @@ class ChatService:
                 "text": live.text,
                 "state": state,
                 "actions": live.actions,
+                "routes": live.routes,
                 "problem": live.problem,
             },
             Role.ASSISTANT,

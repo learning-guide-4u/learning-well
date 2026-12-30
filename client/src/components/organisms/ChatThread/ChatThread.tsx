@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } fr
 import { Link } from 'react-router';
 import { Button } from '@/components/atoms/Button/Button';
 import { useGetApprovalsQuery } from '@/api/safetyApi';
+import searchImage from '@/assets/illustrations/ill-empty-search.svg';
 import errorImage from '@/assets/illustrations/ill-error.svg';
 import { Icon } from '@/components/atoms/Icon/Icon';
 import { Pill, type Tone } from '@/components/atoms/Pill/Pill';
@@ -78,12 +79,14 @@ interface ReplyProps {
   /** Only the last reply can go on. */
   isLast: boolean;
   onContinue: (fromStart: boolean) => Promise<void>;
+  /** Who took the message. */
+  header?: ReactNode;
   /** Who wrote it and what it cost. */
   footer?: ReactNode;
 }
 
 /** A reply. Whatever happened to it, it says so. Only a finished one looks finished. */
-export function Reply({ reply, isLast, onContinue, footer }: ReplyProps) {
+export function Reply({ reply, isLast, onContinue, header, footer }: ReplyProps) {
   const { text, end, connection, isLive, actions, note, problem } = reply;
   const [busy, setBusy] = useState<'retry' | 'continue' | null>(null);
   const isLost = connection === 'lost' && !end;
@@ -123,6 +126,7 @@ export function Reply({ reply, isLast, onContinue, footer }: ReplyProps) {
         <Icon name="sparkles" />
       </span>
       <div className={classNames(styles.card, (isLost || end === 'incomplete') && styles.broken)}>
+        {header}
         {/* A reply that the user has watched stays open. */}
         {(text || isWriting) && (
           <LongText
@@ -212,9 +216,24 @@ const GONE = ['Deleted', 'Cancelled', 'Forgot'];
 /** What an assistant changed, or where it found something. The user can go there and look. */
 function ActionCard({ action }: { action: Action }) {
   if (action.record_kind === 'approval') return <AskedCard action={action} />;
+  if (action.record_kind === 'nobody') return <NobodyCard />;
   if (action.record_kind === 'blocked') return <GuardCard action={action} isBlocked />;
   return <DoneCard action={action} />;
 }
+
+/** No assistant can do it. The user can make one that can. */
+const NobodyCard = () => (
+  <li className={styles.nobody}>
+    <img src={searchImage} alt="" width={96} height={72} />
+    <p>
+      <strong>No assistant fits this request.</strong> You can give Lumi what it needs:
+    </p>
+    <div>
+      <Link to="/assistants?new=assistant">Create an assistant</Link>
+      <Link to="/assistants?new=server">Add a tool</Link>
+    </div>
+  </li>
+);
 
 /** The answer of the user can come later, so the card asks what became of the question. */
 function AskedCard({ action }: { action: Action }) {

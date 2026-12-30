@@ -24,6 +24,7 @@ const makeMessage = (id: string, role: Message['role'], text: string, state: Rep
     text,
     state,
     assistant: role === 'user' ? '' : 'personal',
+    routes: [],
     actions: [],
     problem: '',
   }) satisfies Message;
@@ -35,6 +36,7 @@ const piece = (at: number, text: string, more: Partial<ReplyLine> = {}): ReplyLi
   end: null,
   round: 0,
   actions: [],
+  routes: [],
   note: '',
   problem: '',
   ...more,
@@ -108,7 +110,7 @@ describe('writing', () => {
     expect(sent).toEqual([]);
     await user.keyboard('{Enter}');
     await waitFor(() => expect(feed).toBeDefined());
-    expect(sent).toMatchObject([{ chat_id: null, text: 'Hello\nLumi', assistant: 'personal' }]);
+    expect(sent).toMatchObject([{ chat_id: null, text: 'Hello\nLumi', assistant: 'auto' }]);
 
     write(piece(4, 'Two '));
     await waitFor(async () => expect(await reply()).toHaveTextContent('Two'));
@@ -234,7 +236,7 @@ describe('assistants', () => {
       }),
     );
     const { user } = renderSignedIn('/chat');
-    await user.click(await screen.findByRole('radio', { name: 'calendar' }));
+    await user.selectOptions(await screen.findByLabelText('Assistant'), 'calendar');
     await user.type(screen.getByLabelText('Message'), 'Move my sync{Enter}');
     expect(await screen.findByText('Moved “Alpha sync”')).toBeInTheDocument();
     expect(sent[0]).toMatchObject({ assistant: 'calendar', zone: localZone() });

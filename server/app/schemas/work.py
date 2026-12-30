@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from app.core.records import Assistant, Message, Priority, Reminder, Text, Zone
+from app.core.records import AUTO, Assistant, Message, Priority, Reminder, Text, Zone
 from app.repositories.work import MOST_TRIES, JobKind, JobStatus, UploadStatus
 from app.schemas.models import Usd
 
@@ -149,9 +149,18 @@ class SendRequest(_Request):
     chat_id: UUID | None = None
     """Leave it out to start a new chat."""
     text: Annotated[Text, Field(min_length=1, max_length=100_000)]
-    assistant: Assistant = "personal"
+    assistant: Assistant = AUTO
+    """With "auto", Lumi finds the right one, or several."""
     zone: Zone = "UTC"
     """Where the user is, so that "tomorrow at 9" means their own morning."""
+
+
+class CorrectRequest(_Request):
+    """Another assistant would have been the right one."""
+
+    save_id: UUID
+    assistant: Assistant
+    zone: Zone = "UTC"
 
 
 class SendResponse(BaseModel):

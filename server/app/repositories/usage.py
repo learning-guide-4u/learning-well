@@ -19,8 +19,9 @@ from app.models.tables import ModelCallRow, ModelRow, ModelTextRow, RecordRow
 from app.repositories.records import NotFoundError
 
 type Purpose = Literal[
-    "reply", "shorten", "check", "compare", "documents", "meeting", "slides", "email", "learn"
-]
+    "reply", "shorten", "check", "compare", "documents", "meeting", "slides", "email", "learn",
+    "route", "workflow",
+]  # fmt: skip
 type Result = Literal["ok", "stopped"] | Failure
 
 

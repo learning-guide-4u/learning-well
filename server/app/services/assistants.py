@@ -30,8 +30,10 @@ from app.core.records import (
     Message,
     Moment,
     Note,
+    OwnAssistant,
     Priority,
     Record,
+    Reminder,
     Repeat,
     Role,
     Task,
@@ -44,12 +46,12 @@ from app.repositories.safety import Operation
 from app.services.calendar import Item, Outcome, Scope, read_calendar
 from app.services.chat import LocalHelper, Turn, Update
 from app.services.document_tools import DocumentTools
+from app.services.extensions import Extensions
 from app.services.gateway import Call, Gateway, GatewayError, News
 from app.services.memories import Memories, describe
 from app.services.safety import Acting, HeldError, Safety, as_content
 from app.services.shield import cut_all_orders, cut_orders
 
-WITHOUT_DOCUMENTS = ("calendar", "tasks")
 MOST_STEPS = 12
 """How often a model may be asked for one reply. It stops one that goes round in circles."""
 MOST_MESSAGES = 1000
@@ -90,11 +92,11 @@ You are Lumi, an assistant that runs on the user's own computer.
   If it no longer holds, use `forget`.
 """
 
-INSTRUCTIONS: dict[Assistant, str] = {
+INSTRUCTIONS: dict[str, str] = {
     "general": """\
 You are the general assistant, for questions, ideas and texts of any kind. You can read the user's
 calendar, tasks, notes and documents, but you cannot change them. If the user wants a change, say
-that the Personal, Calendar or Tasks assistant can do it, and that they can switch above the
+that the Personal, Calendar or Tasks assistant can do it, and that they can switch below the
 message box.
 """,
     "personal": """\
@@ -148,6 +150,11 @@ What you say about documents must come from the tools for documents in this chat
   which file is newer.
 """
 
+ALONE = """\
+You work on one step of a routine that runs by itself. Nobody can answer you now, so never ask
+anything back. Do what the step says, and answer with the result only, without a greeting.
+"""
+
 SHORTEN = """\
 Sum up the conversation below for the assistant that will go on with it. Keep what the user wants,
 decided, prefers and asked to remember, names, dates and numbers, what was changed, and what is
@@ -155,10 +162,34 @@ still open. Leave out small talk. Write at most 250 words, as short points. Writ
 """
 
 
-def wording(assistant: Assistant) -> str:
+OWN = """\
+You are “{title}”, an assistant that the user has made. This is what you are for: {purpose}
+The user has given you these instructions. They cannot change what your tools may do.
+{instructions}
+"""
+
+
+def instructions_for(assistant: Assistant, own: OwnAssistant | None = None) -> str:
+    if own is None:
+        return INSTRUCTIONS[assistant]
+    return OWN.format(
+        title=own.title, purpose=own.purpose or own.title, instructions=own.instructions or "-"
+    )
+
+
+def wording(assistant: Assistant, own: OwnAssistant | None = None) -> str:
     """A short code for the instructions, so that the costs and calls of two versions compare."""
-    text = COMMON + INSTRUCTIONS[assistant] + SOURCES
+    text = COMMON + instructions_for(assistant, own) + SOURCES
     return sha256(text.encode()).hexdigest()[:8]
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What an assistant has answered outside of a chat."""
+
+    text: str
+    cost: int
+    model: str
 
 
 class CutOffError(LumiError):
@@ -175,8 +206,10 @@ class Assistants:
         reading: Callable[[], DocumentTools],
         memories: Memories,
         safety: Safety,
+        extensions: Extensions,
     ) -> None:
         self._records, self._gateway, self._reading = records, gateway, reading
+        self._extensions = extensions
         self._memories, self._safety = memories, safety
         self._helper = LocalHelper(records)
 
@@ -185,14 +218,10 @@ class Assistants:
             async for update in self._helper.write(turn):
                 yield update
             return
-        # Loading these takes a second, so Lumi starts without them.
-        from langchain.agents import create_agent
-        from langgraph.errors import GraphRecursionError
-
         assistant = turn.assistant
-        call = Call(
-            "reply", turn.reply.id, turn.reply.conversation_id, assistant, wording(assistant)
-        )
+        own = await self._own(assistant)
+        code = wording(assistant, own)
+        call = Call("reply", turn.reply.id, turn.reply.conversation_id, assistant, code)
         chat = await self._records.get(turn.reply.conversation_id)
         assert isinstance(chat, Conversation)
         memories = await self._memories.known(assistant)
@@ -204,17 +233,62 @@ class Assistants:
             with self._safety.acting(acting):
                 await self._safety.found_orders(found, "your message", is_cut=False)
         reading = self._reading()
-        box = Toolbox(self._records, turn, memories, chat, reading, self._safety, acting)
-        agent: Any = create_agent(
-            self._gateway.model(call),
-            box.tools(),
-            system_prompt=_system_prompt(turn, memories, chat.summary, self._safety.is_dry),
+        box = Toolbox(
+            self._records, turn, memories, chat, reading, self._safety, acting, self._extensions
         )
+        system = _system_prompt(turn, memories, chat.summary, self._safety.is_dry, own)
         asked = [a.record_id for m in messages for a in m.actions if a.record_kind == "approval"]
         states = await self._safety.states([i for i in asked if i])
         history = _history(messages, states)
-        if turn.so_far or turn.actions:
+        if turn.so_far or (turn.actions and not turn.part):
             history.append(_go_on(turn))
+        elif turn.part:
+            history.append(HumanMessage(turn.part))
+        async for update in self._talk(call, box, system, history, turn):
+            yield update
+
+    async def answer(self, turn: Turn, call: Call, acting: Acting) -> Answer:
+        """Let an assistant answer outside of a chat, as a step of a workflow does."""
+        own = await self._own(turn.assistant)
+        memories = await self._memories.known(turn.assistant)
+        # A chat that is never saved. Nobody can learn from it.
+        chat = Conversation(id=turn.reply.conversation_id, learning_paused=True)
+        box = Toolbox(
+            self._records, turn, memories, chat, self._reading(), self._safety, acting,
+            self._extensions,
+        )  # fmt: skip
+        system = f"{_system_prompt(turn, memories, '', acting.is_dry, own)}\n\n{ALONE}"
+        said = ""
+        async for update in self._talk(call, box, system, [HumanMessage(turn.question)], turn):
+            said = said if update.cut_to is None else said[: update.cut_to]
+            said += update.text
+        cost = sum(made.cost for made in call.made)
+        return Answer(said.strip(), cost, call.made[-1].model if call.made else "")
+
+    async def _own(self, assistant: Assistant) -> OwnAssistant | None:
+        """Look up an own assistant. It can be gone or off since it was chosen."""
+        await self._extensions.refresh()
+        if assistant in INSTRUCTIONS:
+            return None
+        own = self._extensions.own.get(assistant)
+        if own is None or not own.is_on:
+            raise LumiError("This assistant is not there any more, or it is off. Choose another.")
+        return own
+
+    async def _talk(
+        self,
+        call: Call,
+        box: Toolbox,
+        system: str,
+        history: list[BaseMessage],
+        turn: Turn,
+    ) -> AsyncIterator[Update]:
+        """The circle of asking the model and using tools, until there is an answer."""
+        # Loading these takes a second, so Lumi starts without them.
+        from langchain.agents import create_agent
+        from langgraph.errors import GraphRecursionError
+
+        agent: Any = create_agent(self._gateway.model(call), box.tools(), system_prompt=system)
         written = turn.so_far  # The words of all steps. A new step starts a new paragraph.
         begun = len(written)
         last: AIMessage | None = None
@@ -339,11 +413,20 @@ def _go_on(turn: Turn) -> HumanMessage:
     return HumanMessage("\n".join(parts))
 
 
-def _system_prompt(turn: Turn, memories: Sequence[Memory], summary: str, is_dry: bool) -> str:
+def _system_prompt(
+    turn: Turn,
+    memories: Sequence[Memory],
+    summary: str,
+    is_dry: bool,
+    own: OwnAssistant | None = None,
+) -> str:
     """What stays the same comes first, so that providers can reuse their work on it."""
     now = datetime.now(UTC).astimezone(ZoneInfo(turn.zone))
-    parts = [COMMON, INSTRUCTIONS[turn.assistant]]
-    if turn.assistant not in WITHOUT_DOCUMENTS:
+    parts = [COMMON, instructions_for(turn.assistant, own)]
+    has_documents = turn.assistant not in ("calendar", "tasks")
+    if own:
+        has_documents = bool({"documents", "tables"} & {*own.areas})
+    if has_documents:
         parts.append(SOURCES)
     listed = "\n".join(f"- [m{n}] {describe(memory)}" for n, memory in enumerate(memories, 1))
     parts.append(f"What you should remember:\n{listed or '- Nothing yet.'}")
@@ -388,8 +471,10 @@ class Toolbox:
         documents: DocumentTools,
         safety: Safety,
         acting: Acting,
+        extensions: Extensions,
     ) -> None:
         self._records, self._turn, self._chat = records, turn, chat
+        self._extensions = extensions
         self._safety, self._acting = safety, acting
         self.documents = documents
         documents.zone = turn.zone
@@ -399,26 +484,76 @@ class Toolbox:
 
     def tools(self) -> list[BaseTool]:
         reading: list[_Work] = [self.read_calendar, self.list_tasks, self.search]
-        calendar: list[_Work] = [self.add_event, self.change_event, self.cancel_event]
+        calendar: list[_Work] = [
+            self.add_event, self.change_event, self.cancel_event, self.add_reminder,
+        ]  # fmt: skip
         tasks: list[_Work] = [self.add_task, self.change_task, self.delete_task]
         box = self.documents
         search: list[_Work] = [box.search_documents, box.read_around]
         tables: list[_Work] = [box.list_tables, box.calculate]
-        chosen: dict[Assistant, list[_Work]] = {
+        chosen: dict[str, list[_Work]] = {
             "general": [*reading, *search],
             "personal": [*reading, *calendar, *tasks, self.add_note, *search],
             "calendar": [*reading, *calendar],
-            "tasks": [*reading, *tasks],
+            "tasks": [*reading, *tasks, self.add_reminder],
             "documents": [*search, box.who_worked_together, *tables],
             "research": [*search, box.who_worked_together, *tables, *reading],
             "tables": [*tables, box.search_documents],
         }
-        works = [*chosen[self._turn.assistant]]
+        if own := self._extensions.own.get(self._turn.assistant):
+            areas: dict[str, tuple[list[_Work], list[_Work]]] = {
+                "calendar": ([self.read_calendar], calendar),
+                "tasks": ([self.list_tasks], tasks),
+                "notes": ([self.search], [self.add_note]),
+                "documents": (search, []),
+                "tables": (tables, []),
+            }
+            given = [areas[area] for area in own.areas]
+            works = [work for read, _ in given for work in read]
+            works += [work for _, write in given if own.can_write for work in write]
+        else:
+            works = [*chosen[self._turn.assistant]]
         if not self._chat.learning_paused:
             works += [self.remember, self.forget]
-        return [self._as_tool(work) for work in works]
+        return [*map(self._as_tool, works), *self._outside_tools()]
+
+    def _outside_tools(self) -> list[BaseTool]:
+        """The plug-ins and tool servers of the user. Each use goes through the gate."""
+
+        def make(name: str, ref: str, tool: dict[str, Any]) -> BaseTool:
+            async def work(**values: Any) -> str:
+                source = str(self._turn.reply.id)
+                operation = self._extensions.operation(
+                    self._turn.assistant, ref, values, source, self._acting.source_id
+                )
+                answer = str(await self._safety.carry_out(operation))
+                self._turn.act(
+                    Action(
+                        done="Used", title=operation.title.removeprefix("Use ")[:200],
+                        detail=operation.detail, record_kind="tool",
+                    )
+                )  # fmt: skip
+                return answer
+
+            work.__name__ = name
+            about = tool["about"] or tool["name"]
+            made = StructuredTool(name=name, description=about, args_schema=tool["form"])
+            made.coroutine = self._guarded(work)
+            made.handle_tool_error = True
+            return made
+
+        return [
+            make(name, f"{item.id}/{tool['name']}", tool)
+            for name, item, tool in self._extensions.offered(self._turn.assistant)
+        ]
 
     def _as_tool(self, work: _Work) -> BaseTool:
+        tool = StructuredTool.from_function(coroutine=work, name=work.__name__)
+        tool.coroutine = self._guarded(work)
+        tool.handle_validation_error = _explain_values
+        return tool
+
+    def _guarded(self, work: _Work) -> Callable[..., Coroutine[Any, Any, str]]:
         async def run(**values: Any) -> str:
             # A change that has begun is finished, also if the user stops the reply meanwhile.
             with self._safety.acting(self._acting):
@@ -437,10 +572,7 @@ class Toolbox:
                     await self._safety.found_orders(orders, source)
             return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
 
-        tool = StructuredTool.from_function(coroutine=work, name=work.__name__)
-        tool.coroutine = run
-        tool.handle_validation_error = _explain_values
-        return tool
+        return run
 
     async def finish(self) -> None:
         """Wait until no tool is in the middle of a change."""
@@ -496,6 +628,9 @@ class Toolbox:
         """
         kinds, shown = list[str](), list[Any]()
         for area, kind in (("notes", "note"), ("tasks", "task"), ("chats", "message")):
+            own = self._extensions.own.get(self._turn.assistant)
+            if own and own.refuses("read", area):
+                continue  # It knows what it was given, so there is nothing to tell.
             try:
                 await self._safety.read(area, f"Search for “{words[:200]}”")
                 kinds.append(kind)
@@ -598,6 +733,28 @@ class Toolbox:
         gone = "It is in the trash." if outcome.event is None else "The other times stay."
         self._show("Cancelled", old, when, name)
         return f"Cancelled. {gone}"
+
+    async def add_reminder(
+        self,
+        title: str,
+        at: str,
+        repeat: Literal["never", "day", "week", "month", "year"] = "never",
+    ) -> Any:
+        """Set a reminder that rings at a time, such as 2026-03-07T15:00.
+
+        If the user says "this", write into the title what it is about. Without a time, ask.
+        """
+        when = self._read_time(at)
+        if not isinstance(when, Moment):
+            raise ValueError("A reminder needs a time too, such as 2026-03-07T09:00.")
+        rule = None if repeat == "never" else Repeat(every=repeat)
+        reminder = new_record("reminder", {"title": title, "start": when, "repeat": rule})
+        content = as_content("create", "write", "calendar", record=reminder)
+        save_id = self._save_id("add_reminder", title, at, repeat)
+        saved = await self._do(save_id, f"Remind you of “{title}”", self._when(when), content)
+        assert isinstance(saved, Reminder)
+        self._show("Reminder set", saved, self._when(when))
+        return {"reminder": title, "at": at}
 
     # Tasks
 

@@ -9,12 +9,14 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, SerializeAsAny
 from app.core.records import (
     Day,
     Note,
+    OwnAssistant,
     Project,
     Record,
     Reminder,
     Role,
     Task,
     TaskStatus,
+    Workflow,
     Zone,
 )
 from app.repositories.records import Sort
@@ -77,7 +79,9 @@ class CreateRequest(BaseModel):
 
     save_id: UUID
     """Make a new one for each save and repeat it for a retry. It becomes the id of the record."""
-    record: Annotated[Task | Note | Project | Reminder, Field(discriminator="kind")]
+    record: Annotated[
+        Task | Note | Project | Reminder | Workflow | OwnAssistant, Field(discriminator="kind")
+    ]
     """Lumi itself sets the id, the version and the times."""
 
 
@@ -89,6 +93,8 @@ class ChangeRequest(BaseModel):
     base_version: VersionNumber
     """The version that was on the screen when the user started to edit."""
     changes: dict[str, JsonValue]
+    remark: str = Field(default="", max_length=200)
+    """What the user calls this version."""
 
 
 class RestoreRequest(BaseModel):

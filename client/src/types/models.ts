@@ -91,7 +91,9 @@ export interface ModelCall {
     | 'meeting'
     | 'slides'
     | 'email'
-    | 'learn';
+    | 'learn'
+    | 'route'
+    | 'workflow';
   /** "ok", "stopped", or a kind of failure. */
   result: string;
   detail: string;

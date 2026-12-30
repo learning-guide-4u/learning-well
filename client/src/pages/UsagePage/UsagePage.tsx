@@ -8,6 +8,7 @@ import { Pill } from '@/components/atoms/Pill/Pill';
 import { ListNotice, ListSkeleton, ListState } from '@/components/molecules/ListState/ListState';
 import { Pagination } from '@/components/molecules/Pagination/Pagination';
 import { CallList } from '@/components/organisms/CallList/CallList';
+import { useNameOf } from '@/components/organisms/ChatThread/RoutePanel';
 import { useNow } from '@/hooks/useBrowser';
 import { useSkeleton } from '@/hooks/useSkeleton';
 import type { ModelCall, Spent, Usage, UsageGroup } from '@/types/models';
@@ -30,6 +31,8 @@ const ASSISTANTS: Record<string, string> = {
   meeting: 'Meeting notes',
   slides: 'Presentations',
   email: 'Email drafts',
+  router: 'Choosing the assistant',
+  workflow: 'Workflows',
   '': 'Checks and comparisons',
 };
 /** What a call was for that belongs to no chat. */
@@ -40,6 +43,8 @@ const PURPOSES: Record<string, string> = {
   slides: 'Presentation',
   email: 'Email draft',
   learn: 'Learning about you',
+  route: 'Choosing the assistant',
+  workflow: 'Workflow',
 };
 const messages = (number: number) => `${showCount(number)} message${number === 1 ? '' : 's'}`;
 
@@ -187,11 +192,12 @@ function DayChart({ days }: { days: Usage['days'] }) {
 
 /** Where the money of this month went. */
 function Groups({ usage }: { usage: Usage }) {
+  const nameOf = useNameOf();
   const rows = (groups: UsageGroup[], isModel: boolean) =>
     groups.map(({ name, instructions, usd, calls, input_tokens: read, output_tokens: written }) => (
       <tr key={`${name} ${instructions}`}>
         <th scope="row">
-          {isModel ? modelName(name) : (ASSISTANTS[name] ?? name)}
+          {isModel ? modelName(name) : (ASSISTANTS[name] ?? nameOf(name))}
           {instructions && <small>wording {instructions}</small>}
         </th>
         <td data-label="Tries">{showCount(calls)}</td>

@@ -1,0 +1,501 @@
+@use '@/styles/screens';
+
+/* The drawing takes the height that is left, and scrolls by itself. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+
+  @media (min-width: 900px) and (min-height: 560px) {
+    @include screens.fill-screen(1 1 0);
+  }
+}
+
+.top {
+  > span {
+    display: flex;
+  }
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+
+  > div {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+
+  input {
+    width: 100%;
+    height: 30px;
+    margin-left: -7px;
+    padding: 0 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text);
+    font-weight: 700;
+    font-size: 16px;
+
+    &:hover {
+      border-color: var(--border-strong);
+    }
+  }
+
+  p {
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+}
+
+.work {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-sunken);
+}
+
+.scroll {
+  height: 100%;
+  overflow: auto;
+}
+
+.sheet {
+  position: relative;
+  margin: 0 auto;
+
+  > div {
+    position: relative;
+  }
+
+  > div > svg {
+    position: absolute;
+    inset: 0;
+
+    path {
+      fill: none;
+      stroke: var(--text-3);
+      stroke-width: 1.5;
+    }
+
+    marker path {
+      fill: var(--text-3);
+      stroke: none;
+    }
+
+    rect {
+      fill: var(--ai-soft);
+      stroke: var(--ai);
+      stroke-dasharray: 5 4;
+      fill-opacity: 0.35;
+    }
+
+    text {
+      fill: var(--text-2);
+      font-weight: 600;
+      font-size: 12px;
+    }
+  }
+}
+
+.node {
+  --edge: var(--border-strong);
+
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 12px;
+  border: 1px solid var(--edge);
+  border-left-width: 4px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-1);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+
+  small {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-2);
+    font-weight: 600;
+    font-size: 11.5px;
+    line-height: 16px;
+  }
+
+  > span {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 17px;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  &[aria-pressed='true'] {
+    outline: 3px solid var(--focus);
+    outline-offset: 1px;
+  }
+
+  &:focus-visible {
+    outline: 3px solid var(--text);
+  }
+}
+
+.start,
+.end {
+  --edge: var(--primary);
+}
+
+.assistant {
+  --edge: var(--ai);
+}
+
+.action,
+.workflow {
+  --edge: var(--info-text);
+}
+
+.condition,
+.loop,
+.parallel {
+  --edge: var(--p500);
+}
+
+.approval {
+  --edge: var(--warn-text);
+}
+
+.wrong {
+  --edge: var(--error-text);
+
+  background: var(--error-soft);
+
+  small {
+    color: var(--error-text);
+  }
+}
+
+.warned {
+  background: var(--warn-soft);
+
+  small {
+    color: var(--warn-text);
+  }
+}
+
+.gap {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg-surface);
+  color: var(--text-2);
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--focus);
+    color: var(--text);
+  }
+}
+
+.here {
+  border-color: var(--focus);
+  background: var(--primary-soft);
+  color: var(--primary-text);
+}
+
+.target {
+  border-style: dashed;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 4px var(--primary-soft);
+}
+
+.zoom {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-2);
+
+  button {
+    height: 32px;
+    padding: 0 12px;
+  }
+
+  > button:nth-child(2) {
+    min-width: 58px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    line-height: 22px;
+  }
+
+  h3 {
+    margin: 0;
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  p {
+    color: var(--text-2);
+    font-size: 12.5px;
+    line-height: 19px;
+  }
+}
+
+.palette,
+.panel {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-surface);
+}
+
+.palette {
+  display: grid;
+  flex-shrink: 0;
+  gap: var(--space-2);
+
+  > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  > div button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-base);
+    color: var(--text);
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--focus);
+    }
+  }
+
+  select {
+    height: 32px;
+    font-size: 12.5px;
+  }
+}
+
+.panel {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.value {
+  display: grid;
+  gap: var(--space-1);
+
+  textarea {
+    min-height: 38px;
+    field-sizing: content;
+    max-height: 240px;
+  }
+
+  > select {
+    justify-self: end;
+    width: auto;
+    max-width: 100%;
+    height: 28px;
+    border-color: transparent;
+    background: none;
+    color: var(--primary-text);
+    font-size: 12.5px;
+  }
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+
+  label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    font-weight: 600;
+  }
+
+  input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+}
+
+.trigger {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+
+  legend {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 4px;
+    font-weight: 600;
+    font-size: 12.5px;
+  }
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    font-size: 12.5px;
+  }
+
+  input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+  }
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--space-2);
+}
+
+.variable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.problems {
+  flex-shrink: 0;
+  max-height: 132px;
+  padding: 10px 14px;
+  overflow-y: auto;
+  border: 1px solid var(--error-text);
+  border-radius: var(--radius-xl);
+  background: var(--error-soft);
+
+  h2 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--error-text);
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+
+  button {
+    min-height: 26px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-size: 13px;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+/* On a small screen the fields are below the drawing, and the page scrolls. */
+@media (max-width: 899px), (max-height: 559px) {
+  .work {
+    grid-template-rows: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .canvas {
+    height: min(60vh, 520px);
+  }
+
+  .panel {
+    overflow: visible;
+  }
+}

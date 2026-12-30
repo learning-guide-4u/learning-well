@@ -12,7 +12,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 
-from app.api.dependencies import Chat, Models, Records, Remembered
+from app.api.dependencies import Chat, Entry, Models, Records, Remembered
 from app.api.v1.work import LINES
 from app.core.records import Conversation, Message
 from app.repositories.records import NotFoundError
@@ -22,6 +22,7 @@ from app.schemas.work import (
     ChatItem,
     ChatsResponse,
     ContinueRequest,
+    CorrectRequest,
     MessagesResponse,
     ReplyCost,
     SendRequest,
@@ -123,7 +124,8 @@ async def read_reply(
     async def lines() -> AsyncIterator[bytes]:
         async for line in chat.read(reply_id, start, round):
             values = asdict(line)
-            values["actions"] = [action.model_dump(mode="json") for action in line.actions]
+            for name in ("actions", "routes"):
+                values[name] = [item.model_dump(mode="json") for item in getattr(line, name)]
             yield json.dumps(values).encode() + b"\n"
 
     return StreamingResponse(lines(), media_type=LINES)
@@ -135,6 +137,18 @@ async def stop_reply(reply_id: UUID, chat: Chat, records: Records) -> Message:
     if not isinstance(await records.get(reply_id), Message):
         raise NotFoundError("This reply does not exist.")
     return await chat.stop(reply_id)
+
+
+@router.post("/replies/{reply_id}/correct")
+async def correct_choice(
+    reply_id: UUID, body: CorrectRequest, entry: Entry, chat: Chat
+) -> SendResponse:
+    """Send the same message to another assistant. Lumi remembers this for the next time."""
+    question, reply = await entry.correct(reply_id, body.assistant)
+    message, new = await chat.send(
+        question.text, reply.conversation_id, body.save_id, body.assistant, body.zone
+    )
+    return SendResponse(message=message, reply=new)
 
 
 @router.post("/replies/{reply_id}/continue")

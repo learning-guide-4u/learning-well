@@ -363,7 +363,7 @@ interface TestBoxProps {
   isBlocked: boolean;
 }
 
-const DEEDS = ['read', 'write', 'delete', 'send', 'spend', 'reveal'] as const;
+const DEEDS = ['read', 'write', 'delete', 'send', 'use', 'spend', 'reveal'] as const;
 
 /** Tries the rules on an action that nobody carries out. */
 function TestBox({ rules, data, first, isBlocked }: TestBoxProps) {
@@ -373,7 +373,8 @@ function TestBox({ rules, data, first, isBlocked }: TestBoxProps) {
   const [test, { isLoading }] = useTestRulesMutation();
   const [result, setResult] = useState<(Verdict & { for: string }) | null>(null);
   const [problem, setProblem] = useState('');
-  const usual = first.where !== '*' ? first.where : deed === 'send' ? 'people' : 'tasks';
+  const places: Record<string, string> = { send: 'people', use: 'tools' };
+  const usual = first.where !== '*' ? first.where : (places[deed] ?? 'tasks');
   const asked = JSON.stringify([rules, who, deed, place]);
 
   async function run() {

@@ -148,9 +148,10 @@ main:has(> .page) {
   gap: var(--space-1) var(--space-3);
   margin-bottom: var(--space-2);
 
-  fieldset {
-    flex-wrap: wrap;
-    min-width: 0;
+  select {
+    width: auto;
+    max-width: 100%;
+    height: 34px;
   }
 
   p,
@@ -165,13 +166,6 @@ main:has(> .page) {
     gap: var(--space-1);
     min-height: 24px;
   }
-
-  @include screens.phone {
-    fieldset label {
-      padding: 0 var(--space-2);
-      font-size: 13px;
-    }
-  }
 }
 
 .about {
@@ -182,14 +176,6 @@ main:has(> .page) {
   color: var(--text-2);
   font-size: 12px;
   overflow-wrap: anywhere;
-
-  span:first-child::first-letter {
-    text-transform: uppercase;
-  }
-
-  > span:first-child {
-    display: inline-block;
-  }
 
   button {
     min-height: 26px;

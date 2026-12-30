@@ -14,9 +14,12 @@ from app.models.tables import PromiseRow, RecordRow, RunRow, RunStepRow
 from app.repositories.records import NotFoundError
 from app.repositories.safety import forget_records
 
-type RunKind = Literal["meeting", "slides", "email"]
-type RunStatus = Literal["waiting", "running", "done", "partly", "failed", "stopped"]
-type StepStatus = Literal["waiting", "running", "done", "failed", "paused"]
+type RunKind = Literal["meeting", "slides", "email", "workflow"]
+type RunStatus = Literal[
+    "waiting", "running", "asking", "done", "partly", "failed", "stopped", "undone"
+]
+"""Asking means that a workflow waits for an answer of the user."""
+type StepStatus = Literal["waiting", "running", "done", "failed", "paused", "skipped", "undone"]
 
 
 @dataclass
@@ -112,8 +115,8 @@ class RunStore:
     async def runs(
         self, kind: RunKind | None, only_main: bool, offset: int, limit: int
     ) -> tuple[list[Run], int]:
-        """List runs, the newest first, and count them all."""
-        chosen = [RunRow.kind == kind] if kind else []
+        """List runs, the newest first, and count them all. Workflows only if they are named."""
+        chosen = [RunRow.kind == kind if kind else RunRow.kind != "workflow"]
         chosen += [RunRow.is_main.is_(True)] if only_main else []
         async with self._database.read() as session:
             total = await session.scalar(select(func.count(RunRow.id)).where(*chosen))
@@ -136,6 +139,27 @@ class RunStore:
                 .limit(1)
             )
             return _run(row) if row else None
+
+    async def of_workflows(
+        self,
+        workflow_id: UUID | None = None,
+        statuses: Sequence[RunStatus] = (),
+        since: datetime | None = None,
+        limit: int = 50,
+    ) -> list[Run]:
+        """List the runs of workflows, the newest first. `since` is about their end."""
+        chosen = [RunRow.kind == "workflow"]
+        if workflow_id:
+            chosen.append(RunRow.input["workflow"].as_string() == str(workflow_id))
+        if statuses:
+            chosen.append(RunRow.status.in_(statuses))
+        if since:
+            chosen.append(RunRow.finished_at > to_text(since))
+        async with self._database.read() as session:
+            rows = await session.scalars(
+                select(RunRow).where(*chosen).order_by(RunRow.created_at.desc()).limit(limit)
+            )
+            return [_run(row) for row in rows]
 
     async def family(self, root_id: UUID) -> list[Run]:
         """List a run with all its replays, the first one first."""
