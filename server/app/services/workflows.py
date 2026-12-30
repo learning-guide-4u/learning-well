@@ -388,10 +388,7 @@ class Workflows:
     async def _queue(self, run: Run) -> Run:
         content = {"run": str(run.id)}
         job = Job(kind="workflow", title=run.title, due_at=datetime.now(UTC), content=content)
-        await self.store.change(
-            run.id, job_id=job.id, status="waiting", problem="", finished_at=None
-        )
-        await self.jobs.add_job(job)
+        await self.store.queue(run.id, job)
         self.start_jobs()
         self._tell(run)
         return await self.show(run.id)

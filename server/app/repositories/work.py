@@ -88,7 +88,7 @@ class WorkStore:
 
     async def add_job(self, job: Job) -> None:
         async with self._database.write() as session:
-            await session.execute(_insert(job))
+            await session.execute(insert_job(job))
 
     async def job(self, job_id: UUID) -> Job:
         async with self._database.read() as session:
@@ -302,7 +302,7 @@ class WorkStore:
                 .on_conflict_do_update(index_elements=["record_id"], set_=values)
             )
             for job in jobs:
-                await session.execute(_insert(job))
+                await session.execute(insert_job(job))
 
     async def move_briefings(self, zone: str) -> bool:
         """The user is in another zone now, so the next briefing must be worked out again."""
@@ -386,7 +386,7 @@ class WorkStore:
             row.received, row.status, row.note = received, status, note
             row.updated_at = to_text(datetime.now(UTC))
             if job:
-                await session.execute(_insert(job))
+                await session.execute(insert_job(job))
                 row.job_id = str(job.id)
             return _upload(row)
 
@@ -407,7 +407,7 @@ def _known(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
 
-def _insert(job: Job) -> Any:
+def insert_job(job: Job) -> Any:
     rank = int(job.due_at.timestamp() + STEPS[job.priority] * STEP.total_seconds())
     return (
         insert(JobRow)

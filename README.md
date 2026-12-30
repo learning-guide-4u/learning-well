@@ -37,7 +37,7 @@ starts Lumi, and opens it in the browser, already signed in. `Ctrl+C` stops it.
 
 **4. Try it.** Add a task, and ask "What is due this week?" on the Home screen. Press `?` to see all shortcuts.
 
-If something does not work, see [When something is wrong](#when-something-is-wrong).
+The [guide](docs/guide.md) shows every screen with demo data. If something does not work, see [When something is wrong](#when-something-is-wrong).
 
 ### Other ways to start
 
@@ -78,9 +78,13 @@ Each begins with `.venv\Scripts\python -m app`, in the folder `server`. `--help`
 
 ## Using Lumi
 
-### Sample data
+### Demo data and sample data
 
-To try Lumi with the sample data, give the command the folder that contains `notes`, `tasks`,
+`.venv\Scripts\python -m scripts.demo` fills Lumi with the invented life of a research lead: tasks, events, notes, chats,
+documents, workflows and more, all dated around today. Stop Lumi first. The [guide](docs/guide.md) shows what to try with
+it, screen by screen, and how Lumi works inside.
+
+To load your own sample data instead, give the command the folder that contains `notes`, `tasks`,
 `calendar` and `conversations`:
 
 ```powershell
@@ -824,7 +828,8 @@ just after a build. Measure again after a moment. If Lumi blocks a folder, best 
 the browser itself notes the refused request in its console. The targets are 85 for performance and 95 for
 accessibility and best practices.
 
-For a guided demonstration, follow the steps in the design notes of [M1](docs/m1/design.md#demonstration),
+For a guided tour of all screens, follow the [guide](docs/guide.md). The design notes have a demonstration for each
+milestone: [M1](docs/m1/design.md#demonstration),
 [M2](docs/m2/design.md#demonstration), [M3](docs/m3/design.md#demonstration),
 [M4](docs/m4/design.md#demonstration), [M5](docs/m5/design.md#demonstration),
 [M6](docs/m6/design.md#demonstration), [M7](docs/m7/design.md#demonstration),

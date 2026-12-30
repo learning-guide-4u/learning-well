@@ -52,6 +52,7 @@ A name with ¹ means two files, `Name.tsx` and `Name.module.scss`, in a folder w
 |---|---|
 | `docs/m9` | `design.md`, `plan.md` |
 | `docs/m10` | `commit-steps.md`, `design.md`, `plan.md`, `security-report.md` |
+| `docs` | `guide.md` |
 | `server/app/api` | `v1/extensions.py`, `v1/monitoring.py`, `v1/workflows.py`, `web.py` |
 | `server/app/core` | `crashes.py`, `numbers.py`, `workflows.py` |
 | `server/app/migrations` | `step_0012_workflows.py`, `step_0013_quality.py` |
@@ -64,7 +65,7 @@ A name with ¹ means two files, `Name.tsx` and `Name.module.scss`, in a folder w
 | `.github/workflows` | `checks.yml`, `release.yml` |
 | `client/scripts` | `e2e.mjs`, `size.mjs` |
 | `client/src/assets` | `icons/activity.svg`, `icons/menu.svg` |
-| `server/scripts` | `build_package.py`, `check_libraries.py` |
+| `server/scripts` | `build_package.py`, `check_libraries.py`, `demo.py` |
 | `client/src/components/organisms` | `ChatThread/RoutePanel.tsx`, `FlowRun/FlowRun.module.scss`, `FlowRun/FlowRunView.tsx`, `FlowRun/StartFlow.tsx` |
 | `client/src/pages` | AssistantsPage¹, `AssistantsPage/ExtensionForms.tsx`, BuilderPage¹, `BuilderPage/Canvas.tsx`, `BuilderPage/Fields.tsx`, `BuilderPage/StartPanel.tsx`, `BuilderPage/StepPanel.tsx`, `ChecksPage/CasesCard.tsx`, `ChecksPage/Checks.module.scss`, `ChecksPage/ChecksPage.tsx`, `ChecksPage/TestDialogs.tsx`, FlowHistoryPage¹, `MonitoringPage/CostChart.tsx`, `MonitoringPage/Monitoring.module.scss`, `MonitoringPage/MonitoringPage.tsx`, `MonitoringPage/MonitoringTabs.tsx`, WorkflowsPage¹ |
 | `client/src/types` | `monitoring.ts`, `workflows.ts` |
@@ -92,7 +93,7 @@ npm.cmd run build
 cd ..
 ```
 
-Expected: **977 passed** for the server, which takes about nine minutes, and **286 passed** for the client. Do not commit
+Expected: **979 passed** for the server, which takes about nine minutes, and **286 passed** for the client. Do not commit
 until both are right. A yellow note of the build about the size of a file is fine.
 
 If the client tests stop with "failed to find the runner", the folder was opened with a small `c:`. Run `cd` with
@@ -114,7 +115,7 @@ Do not use `git add server`, `git add client` or `git add .` here. They would al
 
 ```bash
 # 1
-git add README.md docs/*.md docs/m9
+git add README.md docs/{development,gap-log,shared-terms}.md docs/m9
 git commit -m "docs: add M9 plan, design note and guide"
 
 # 2
@@ -179,7 +180,7 @@ git commit -m "build: add package, automatic checks and browser tests"
 
 # 5
 git add docs
-git commit -m "docs: add M10 design note and security report"
+git commit -m "docs: add M10 design note, security report and guide"
 ```
 
 Now `git status` should say "nothing to commit, working tree clean". `.env` must never appear there. It holds the
@@ -198,15 +199,17 @@ git switch dev
 
 ## 8. Try it
 
-Stop Lumi if it still runs, and start it with one command. The build from step 3 must be there.
+Stop Lumi if it still runs. The first command adds demo data, and the second starts Lumi. The build from step 3 must be
+there.
 
 ```bash
 cd server
+.venv/Scripts/python -m scripts.demo
 .venv/Scripts/python -m app start
 ```
 
-At the first start, it makes a backup of the database and then upgrades it. Your data stays as it is. Then follow the
-demonstrations in the design notes of [M9](../m9/design.md#demonstration) and [M10](design.md#demonstration).
+At the first start, it makes a backup of the database and then upgrades it. Your data stays as it is. Then follow
+the [guide](../guide.md), screen by screen.
 
 ## 9. Publish
 

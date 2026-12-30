@@ -595,6 +595,9 @@ class Evaluation:
             except LumiError:
                 state = "dropped"
             if state in ("cancelled", "failed", "dropped", "done"):
+                now = await self.store.test(test.id)
+                if now.status != test.status:
+                    return await self._as_it_is(now)  # It went on while we looked.
                 return replace(test, status="stopped", problem="It was stopped before the end.")
         return test
 

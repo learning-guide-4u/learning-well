@@ -450,6 +450,9 @@ class Runs:
             except NotFoundError:
                 job = None
             if job is None or job.status in ("cancelled", "failed", "done", "dropped"):
+                now = await self.store.run(run.id)
+                if (now.status, now.job_id) != (run.status, run.job_id):
+                    return await self.as_it_is(now)  # It went on while we looked.
                 run.status = "stopped"
                 run.problem = "It was stopped before the end. Resume it to go on."
         return run
@@ -537,12 +540,7 @@ class Runs:
         job = Job(
             kind="run", title=run.title, due_at=datetime.now(UTC), content={"run": str(run.id)}
         )
-        # The run comes first, because the job may begin at once. If Lumi ends between the two, the
-        # run has no job and counts as stopped.
-        await self.store.change(
-            run.id, job_id=job.id, status="waiting", problem="", finished_at=None
-        )
-        await self._work.add_job(job)
+        await self.store.queue(run.id, job)
         self.start_jobs()
         self._tell(run)
         return await self.get(run.id)

@@ -57,7 +57,7 @@ In `client/src`, the screens are `MonitoringPage` and `ChecksPage`. The menu for
 
 ## What we checked
 
-- 977 tests of the server and 286 of the client. None uses the internet or a real model.
+- 979 tests of the server and 286 of the client. None uses the internet or a real model.
 - Seven flows in a real browser with the real server: signing in, a task with the keyboard only, an assistant and its run,
   a backend that stops and comes back, typing while other work goes on, the menu on a phone, and all screens with axe in three looks.
 - 14 window sizes from 280 to 2560 px, for all screens. Nothing sticks out. At 320 px and below, some long titles are

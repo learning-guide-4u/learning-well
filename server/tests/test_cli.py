@@ -14,6 +14,7 @@ from app.core.providers import KEY_NAMES
 from app.core.redaction import Redactor
 from app.core.sessions import SessionSigner
 from app.core.settings import load_environment
+from scripts import demo
 
 
 @pytest.fixture
@@ -190,3 +191,21 @@ def test_open_says_what_to_start_first(
     monkeypatch.setattr("app.cli.is_answering", lambda port: port == server_port)
     assert cli.main(["open"]) == 2
     assert "Start the client first" in capsys.readouterr().err
+
+
+def test_demo_data_is_added_only_once(
+    home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = str(tmp_path / "demo")
+    assert demo.main([folder]) == 0
+    assert "34 new items" in capsys.readouterr().out
+    changed = tmp_path / "demo/research/not-mine.txt"
+    changed.write_text("mine")
+
+    assert demo.main([folder]) == 0
+    assert "0 new items" in capsys.readouterr().out
+    assert changed.read_text() == "mine"
+
+    monkeypatch.setattr("scripts.demo.is_answering", lambda _: True)
+    assert demo.main([folder]) == 1
+    assert "Stop Lumi first" in capsys.readouterr().err

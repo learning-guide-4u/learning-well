@@ -13,6 +13,7 @@ from app.core.database import Database, to_text
 from app.models.tables import PromiseRow, RecordRow, RunRow, RunStepRow
 from app.repositories.records import NotFoundError
 from app.repositories.safety import forget_records
+from app.repositories.work import Job, insert_job
 
 type RunKind = Literal["meeting", "slides", "email", "workflow"]
 type RunStatus = Literal[
@@ -111,6 +112,13 @@ class RunStore:
         async with self._database.write() as session:
             changed = {name: _plain(value) for name, value in values.items()}
             await session.execute(update(RunRow).where(RunRow.id == str(run_id)).values(**changed))
+
+    async def queue(self, run_id: UUID, job: Job) -> None:
+        """Let a job go on with a run. Both are saved at once, so a run never lacks its job."""
+        values = {"job_id": str(job.id), "status": "waiting", "problem": "", "finished_at": None}
+        async with self._database.write() as session:
+            await session.execute(insert_job(job))
+            await session.execute(update(RunRow).where(RunRow.id == str(run_id)).values(**values))
 
     async def runs(
         self, kind: RunKind | None, only_main: bool, offset: int, limit: int

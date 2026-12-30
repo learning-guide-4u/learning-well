@@ -8,7 +8,7 @@ from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import FastAPI
@@ -381,16 +381,19 @@ def test_a_workflow_in_another_one(client: TestClient) -> None:
 
 
 def test_side_by_side(client: TestClient, fakes: FakeModels) -> None:
+    began: list[float] = []
+
     def slow(messages: list[BaseMessage]) -> list[Step]:
-        return [0.3, f"Did {messages[-1].text[-1]}"]
+        began.append(time.monotonic())
+        return [1.0, f"Did {messages[-1].text[-1]}"]
 
     fakes.answers[OPUS] = [slow]
     both = {"kind": "parallel", "steps": [ask("Do A", "a"), ask("Do B", "b")]}
     saved = save(client, flow(both, note("{{a}} and {{b}}")))
     assert simulate(client, saved["id"], ask_models=False)["run"]["status"] == "done"
-    start = time.monotonic()
     done = until(client, begin(client, saved["id"]).json()["id"])
-    assert done["run"]["status"] == "done" and time.monotonic() - start < 1.5
+    assert done["run"]["status"] == "done"
+    assert len(began) == 2 and began[1] - began[0] < 1  # The second began before the first ended.
     assert titles(client, "note") == {"Did A and Did B"}
 
 
@@ -496,6 +499,19 @@ def test_a_run_goes_on_after_a_restart(client: TestClient, store: SettingsStore)
         assert until(again, asked["run"]["id"])["run"]["status"] == "done"
         assert len(records(again, "note")) == 1 and titles(again, "task") == {"After"}
     client.__enter__()
+
+
+def test_a_run_that_ends_while_lumi_looks_is_not_shown_as_stopped(
+    client: TestClient, app: FastAPI
+) -> None:
+    done = do(client, flow(note("One")))
+    runs, portal = app.state.runs, client.portal
+    assert portal
+    seen_before = portal.call(runs.store.run, UUID(done["run"]["id"]))
+    seen_before.status = "running"
+    wait_until(lambda: all(job["status"] == "done" for job in jobs(client)))
+
+    assert portal.call(runs.as_it_is, seen_before).status == "done"
 
 
 def test_a_job_that_was_cut_off_leaves_a_question_alone(client: TestClient, app: FastAPI) -> None:
