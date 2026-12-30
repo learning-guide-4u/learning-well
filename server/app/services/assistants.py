@@ -9,7 +9,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator, Callable, Coroutine, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from types import MappingProxyType
@@ -169,17 +169,32 @@ The user has given you these instructions. They cannot change what your tools ma
 """
 
 
-def instructions_for(assistant: Assistant, own: OwnAssistant | None = None) -> str:
+@dataclass(frozen=True)
+class Wording:
+    """All texts that tell the assistants how to work. A quality test can try out others."""
+
+    common: str = COMMON
+    sources: str = SOURCES
+    each: Mapping[str, str] = field(default_factory=lambda: INSTRUCTIONS)
+
+
+NOW = Wording()
+"""The wording of this release."""
+
+
+def instructions_for(
+    assistant: Assistant, own: OwnAssistant | None = None, texts: Wording = NOW
+) -> str:
     if own is None:
-        return INSTRUCTIONS[assistant]
+        return texts.each[assistant]
     return OWN.format(
         title=own.title, purpose=own.purpose or own.title, instructions=own.instructions or "-"
     )
 
 
-def wording(assistant: Assistant, own: OwnAssistant | None = None) -> str:
+def wording(assistant: Assistant, own: OwnAssistant | None = None, texts: Wording = NOW) -> str:
     """A short code for the instructions, so that the costs and calls of two versions compare."""
-    text = COMMON + instructions_for(assistant, own) + SOURCES
+    text = texts.common + instructions_for(assistant, own, texts) + texts.sources
     return sha256(text.encode()).hexdigest()[:8]
 
 
@@ -212,6 +227,7 @@ class Assistants:
         self._extensions = extensions
         self._memories, self._safety = memories, safety
         self._helper = LocalHelper(records)
+        self.texts = NOW
 
     async def write(self, turn: Turn) -> AsyncIterator[Update]:
         if not await self._gateway.is_ready():
@@ -220,7 +236,7 @@ class Assistants:
             return
         assistant = turn.assistant
         own = await self._own(assistant)
-        code = wording(assistant, own)
+        code = wording(assistant, own, self.texts)
         call = Call("reply", turn.reply.id, turn.reply.conversation_id, assistant, code)
         chat = await self._records.get(turn.reply.conversation_id)
         assert isinstance(chat, Conversation)
@@ -236,7 +252,7 @@ class Assistants:
         box = Toolbox(
             self._records, turn, memories, chat, reading, self._safety, acting, self._extensions
         )
-        system = _system_prompt(turn, memories, chat.summary, self._safety.is_dry, own)
+        system = _system_prompt(turn, memories, chat.summary, self._safety.is_dry, own, self.texts)
         asked = [a.record_id for m in messages for a in m.actions if a.record_kind == "approval"]
         states = await self._safety.states([i for i in asked if i])
         history = _history(messages, states)
@@ -257,7 +273,7 @@ class Assistants:
             self._records, turn, memories, chat, self._reading(), self._safety, acting,
             self._extensions,
         )  # fmt: skip
-        system = f"{_system_prompt(turn, memories, '', acting.is_dry, own)}\n\n{ALONE}"
+        system = f"{_system_prompt(turn, memories, '', acting.is_dry, own, self.texts)}\n\n{ALONE}"
         said = ""
         async for update in self._talk(call, box, system, [HumanMessage(turn.question)], turn):
             said = said if update.cut_to is None else said[: update.cut_to]
@@ -419,15 +435,16 @@ def _system_prompt(
     summary: str,
     is_dry: bool,
     own: OwnAssistant | None = None,
+    texts: Wording = NOW,
 ) -> str:
     """What stays the same comes first, so that providers can reuse their work on it."""
     now = datetime.now(UTC).astimezone(ZoneInfo(turn.zone))
-    parts = [COMMON, instructions_for(turn.assistant, own)]
+    parts = [texts.common, instructions_for(turn.assistant, own, texts)]
     has_documents = turn.assistant not in ("calendar", "tasks")
     if own:
         has_documents = bool({"documents", "tables"} & {*own.areas})
     if has_documents:
-        parts.append(SOURCES)
+        parts.append(texts.sources)
     listed = "\n".join(f"- [m{n}] {describe(memory)}" for n, memory in enumerate(memories, 1))
     parts.append(f"What you should remember:\n{listed or '- Nothing yet.'}")
     if summary:

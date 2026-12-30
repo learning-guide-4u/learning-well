@@ -1,6 +1,6 @@
 {
   "name": "lumi-client",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "format": "prettier --write .",
+    "size": "node scripts/size.mjs",
+    "e2e": "node scripts/e2e.mjs",
     "check": "tsc --noEmit && eslint . && prettier --check . && vitest run"
   },
   "dependencies": {

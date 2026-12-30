@@ -21,7 +21,7 @@ The kinds of records are defined in `core/records.py`, and all of them share one
 new kind therefore needs no change to the database (see [shared terms](shared-terms.md)).
 
 To change the structure itself, change `models/tables.py` and add the next file in `migrations`, such as
-`step_0013_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
+`step_0014_example.py`. Never edit a step that was released. When Lumi starts, it makes a backup and
 runs the missing steps. A test checks that the steps and the tables agree. With the first step after a
 release, set `PREVIOUS_RELEASE` in `core/database.py` to the last step of that release, because
 `undo-upgrade` goes back to it.
@@ -37,9 +37,38 @@ the call has no fallback and no cost.
 - **A tool for an assistant:** write a method in `Toolbox` in `services/assistants.py` and add it to the
   assistants in `tools`. The model reads its description, so say when to use it. Change data only through the
   existing services, and use `_save_id`, so that a retry does nothing twice.
-- **The instructions:** change `COMMON` or `INSTRUCTIONS` in the same file. The code that is saved with every
-  call changes by itself.
+- **The instructions:** see [Changing a prompt](#changing-a-prompt).
 - **Tests** use the invented models in `tests/fake_models.py`. A test must never call a real one.
+
+### Changing a prompt
+
+A new wording often mends one thing and breaks another. So the tests on GitHub fail until somebody has compared them.
+
+1. Change `COMMON` or `INSTRUCTIONS` in `services/assistants.py`. To try an idea first, use "Compare" on the **Monitoring**
+   screen, which changes nothing.
+2. Run `python -m app check-quality --save`. It asks only the assistants that you changed, with the old and the new wording,
+   and tells the price first. It needs a key.
+3. The exit code is 0 if the new wording is no worse, 1 if it is worse, and 3 if that cannot be said yet. After a 3, use
+   more `--repeats`, or write more questions.
+4. Commit `evaluation/baseline.json` together with the change. It holds the wording that was tested, and with which model.
+
+- **A test question** is an entry in `evaluation/cases.json`. The data around it is invented and in the same file. Write
+  first what must have been done (`did`), and leave to the judge only what a rule cannot see. Never use real data.
+- **After a change of the judge** (`JUDGE` in `services/evaluation.py`), choose "Test the judge" again.
+- **The statistics** are in `core/numbers.py`. One question is one piece of evidence, however often it was asked.
+
+### Working with failures
+
+- **A new way to fail** is a function in `services/drills.py` with a promise and a time limit. It gets a temporary folder, and
+  must never look at the real one.
+- **A crash report** may hold only names from our own code. Never add a message, a path of the user, or a value.
+- **A new check for the health page** is a method in `services/monitoring.py`. Say what is wrong, and what to do.
+
+### Making a release
+
+1. Change `VERSION` in `core/settings.py`, and `version` in `client/package.json`.
+2. If the database has changed, set `PREVIOUS_RELEASE` as described above.
+3. Push a tag with the same number, such as `v1.0.0`. GitHub runs all checks, builds the package and publishes it.
 
 ### Working with documents
 
@@ -149,8 +178,8 @@ data through props. Only pages connect to the API or the store.
 
 - **Backend calls:** only `api/request.ts` sends requests. Add new calls to `api/lumiApi.ts`,
   to `api/workApi.ts` for chats, jobs, reminders and uploads, to `api/modelsApi.ts` for models and costs, to
-  `api/documentsApi.ts` for documents, to `api/safetyApi.ts` for rules, approvals, the log and privacy, or to `api/workflowsApi.ts` for
-  workflows, own assistants and tools. Each name may be used only once in all of them.
+  `api/documentsApi.ts` for documents, to `api/safetyApi.ts` for rules, approvals, the log and privacy, to `api/workflowsApi.ts` for
+  workflows, own assistants and tools, or to `api/monitoringApi.ts` for monitoring and quality tests. Each name may be used only once in all of them.
 - **Changes of a workflow** are functions in `utils/workflows.ts` that return a new list. Never change a step in place, or undo
   shows the wrong state.
 - **Text from a model:** show it only with `SafeMarkdown`, never as HTML.
@@ -162,7 +191,9 @@ data through props. Only pages connect to the API or the store.
 - **Saving:** use `saveWithRetry`, with one new save id for each save.
 - **Icons and images:** use the files in `assets`, such as `<Icon name="calendar" />`. Do not paste
   SVG code into components.
-- **Screen sizes:** use the shared rules in `styles/_screens.scss`. Check a new screen at 320, 768, 1280 and
+- **A forecast or a score** is always shown with its range, and with words that say the same as the drawing.
+- **Looks:** a screen must work in the light, the dark and the high-contrast look. `npm.cmd run e2e` checks the main ones.
+- **Screen sizes:** use the shared rules in `styles/_screens.scss`: `small` where the menu is behind a button, and `phone`. Check a new screen at 320, 768, 1280 and
   1920 px, and also at a height of 540 px, which is a small laptop with large text.
 - **Colours, spacing and timing:** use the variables in `assets/tokens/tokens.css`.
 

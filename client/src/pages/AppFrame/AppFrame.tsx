@@ -62,6 +62,7 @@ const NAVIGATION: NavItem[][] = [
   [
     { path: '/memory', label: 'Memory', icon: 'brain' },
     { path: '/usage', label: 'Usage & cost', icon: 'coins' },
+    { path: '/monitoring', label: 'Monitoring', icon: 'activity' },
     { path: '/models', label: 'Models', icon: 'cpu' },
     { path: '/trash', label: 'Trash', icon: 'trash-2' },
     { path: '/settings', label: 'Settings', icon: 'settings' },

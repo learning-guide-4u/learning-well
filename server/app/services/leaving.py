@@ -24,7 +24,7 @@ import sqlite3
 import time
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -32,8 +32,17 @@ from typing import Any
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
 
+from app.core.crashes import CRASH_FOLDER, STATE_NAME, add_state
 from app.core.data_folder import MARKER_NAME
-from app.core.database import BACKUP_FOLDER, DATABASE_NAME, Database, back_up, upgrade_database
+from app.core.database import (
+    BACKUP_FOLDER,
+    DATABASE_NAME,
+    Database,
+    Fingerprint,
+    back_up,
+    fingerprint,
+    upgrade_database,
+)
 from app.core.errors import LumiError
 from app.core.observability import FOLDER_NAME as ACTIVITY_FOLDER
 from app.core.records import (
@@ -56,6 +65,7 @@ from app.services.safety import HEAD_NAME, Safety
 WORD = "ERASE"
 MARK_NAME = "erasing.json"
 EXPORT_FOLDER = "exports"
+PRINT_NAME = "fingerprint.json"
 KEPT_SETTINGS = ("data_folder", "api_port", "allowed_origins", "log_level")
 """Without these, Lumi would not start or not be reached any more. They say nothing private."""
 KEPT_FILES = (".env", MARKER_NAME)
@@ -143,7 +153,10 @@ class Leaving:
             log = await self._log()
             folder = self._settings.current.data_folder / EXPORT_FOLDER
             settings = self._settings.saved.model_dump(mode="json")
-            return await asyncio.to_thread(_write_export, folder, settings, log)
+            file = await asyncio.to_thread(_write_export, folder, settings, log)
+            now = datetime.now(UTC).isoformat(timespec="seconds")
+            add_state(folder.parent, last_export=now)
+            return file
 
     async def log(self) -> dict[str, object]:
         """The whole log in the form that `verify-log` can check without Lumi's data."""
@@ -241,8 +254,9 @@ def erase_files(home: Path, folder: Path) -> tuple[int, list[str]]:
         home / HEAD_NAME,
         home / "audit-head.tmp",
         home / "settings.tmp",
+        folder / STATE_NAME,
     ]  # fmt: skip
-    for name in (BACKUP_FOLDER, ACTIVITY_FOLDER, EXPORT_FOLDER, "uploads", "logs"):
+    for name in (BACKUP_FOLDER, ACTIVITY_FOLDER, EXPORT_FOLDER, CRASH_FOLDER, "uploads", "logs"):
         chosen += [path for path in (folder / name).rglob("*") if path.is_file()]
     count, stuck = 0, []
     with _closed_logs():
@@ -375,6 +389,7 @@ def _write_export(folder: Path, settings: dict[str, object], log: list[dict[str,
         with ZipFile(unfinished, "w", ZIP_DEFLATED) as archive:
             archive.writestr("read me.txt", READ_ME)
             archive.write(copy, DATABASE_NAME)
+            archive.writestr(PRINT_NAME, json.dumps(asdict(fingerprint(copy)), indent=2))
             archive.writestr("settings.json", json.dumps(settings, indent=2))
             entries = {"made_by": "Lumi", "entries": log}
             archive.writestr("audit-log.json", json.dumps(entries, ensure_ascii=False, indent=1))
@@ -467,13 +482,27 @@ def _file_name(title: str, used: set[str]) -> str:
     return chosen
 
 
-def restore(home: Path, store: SettingsStore, file: Path, confirmed: bool) -> Path | None:
-    """Go on with an export. What was here before is kept as a backup, and its name returned."""
+@dataclass(frozen=True)
+class Restored:
+    backup: Path | None
+    """What was here before."""
+    content: Fingerprint
+    is_same: bool | None
+    """The content is exactly what was exported. None if the export is too old to say it."""
+
+
+def restore(home: Path, store: SettingsStore, file: Path, confirmed: bool) -> Restored:
+    """Go on with an export. What was here before is kept as a backup.
+
+    The export carries a fingerprint of the database. So Lumi can say if what comes back is
+    exactly what was saved.
+    """
     folder = store.current.data_folder
     try:
         with ZipFile(file) as archive:
             content = archive.read(DATABASE_NAME)
             values = json.loads(archive.read("settings.json"))
+            known = json.loads(archive.read(PRINT_NAME)) if PRINT_NAME in archive.namelist() else {}
     except (OSError, KeyError, ValueError, BadZipFile) as error:
         raise LumiError(f"{file} is not an export of Lumi.") from error
     here, backup = folder / DATABASE_NAME, None
@@ -494,10 +523,18 @@ def restore(home: Path, store: SettingsStore, file: Path, confirmed: bool) -> Pa
     if state != "ok":
         new.unlink()
         raise LumiError("The database in this export is damaged. Nothing was changed.")
+    found = fingerprint(new)
+    is_same = found.code == known["code"] if "code" in known else None
+    if is_same is False:
+        new.unlink()
+        raise LumiError(
+            "The content of this export is not what Lumi has saved in it. Somebody or something "
+            "has changed the file. Nothing was changed."
+        )
     for end in ("-wal", "-shm"):
         (folder / f"{DATABASE_NAME}{end}").unlink(missing_ok=True)
     new.replace(here)
     upgrade_database(folder)
     store.update({name: value for name, value in values.items() if name not in KEPT_SETTINGS})
     (home / HEAD_NAME).unlink(missing_ok=True)
-    return backup
+    return Restored(backup, found, is_same)

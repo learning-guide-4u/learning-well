@@ -7,6 +7,13 @@
   }
 }
 
+/// A phone or tablet, also held sideways. The menu is behind a button there.
+@mixin small {
+  @media (max-width: 1023px) {
+    @content;
+  }
+}
+
 /// The page takes exactly the height that is left, so that only its own parts scroll. If the window
 /// is lower than the page needs, the page scrolls as usual.
 @mixin fill-screen($flex: 1 0 auto) {

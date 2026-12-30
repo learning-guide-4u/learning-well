@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.errors import LumiError
 from app.core.redaction import without_secrets
+from app.core.settings import VERSION
 from app.services.shield import cut_orders
 
 GUARD = Path(__file__).parent.parent / "plugin_guard.py"
@@ -229,7 +230,7 @@ class Connection:
             raise ToolError("The tool server could not be started.") from None
         Thread(target=self._listen, daemon=True).start()
         try:
-            about = {"name": "Lumi", "version": "0.1.0"}
+            about = {"name": "Lumi", "version": VERSION}
             hello = {"protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": about}
             answer = self.ask("initialize", hello, START_SECONDS)
             if answer.get("protocolVersion") not in KNOWN_PROTOCOLS:

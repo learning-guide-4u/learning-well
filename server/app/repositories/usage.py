@@ -20,7 +20,7 @@ from app.repositories.records import NotFoundError
 
 type Purpose = Literal[
     "reply", "shorten", "check", "compare", "documents", "meeting", "slides", "email", "learn",
-    "route", "workflow",
+    "route", "workflow", "test", "judge",
 ]  # fmt: skip
 type Result = Literal["ok", "stopped"] | Failure
 
@@ -241,8 +241,19 @@ class UsageStore:
             )
         return found or 0
 
-    async def daily(self, since: datetime) -> dict[str, int]:
-        """Add up the costs of each day, on the clock of this computer."""
+    async def since(self, time: datetime) -> list[ModelCall]:
+        """List the calls after a time, the first one first."""
+        async with self._database.read() as session:
+            rows = await session.scalars(
+                select(ModelCallRow)
+                .where(ModelCallRow.started_at >= to_text(time))
+                .order_by(ModelCallRow.started_at)
+            )
+            return [_call(row) for row in rows]
+
+    async def daily(self, since: datetime, zone: str = "") -> dict[str, int]:
+        """Add up the costs of each day, on the clock of this computer or of a time zone."""
+        clock = ZoneInfo(zone) if zone else None
         days: dict[str, int] = {}
         async with self._database.read() as session:
             rows = await session.execute(
@@ -251,7 +262,7 @@ class UsageStore:
                 )
             )
             for started_at, cost in rows:
-                day = datetime.fromisoformat(started_at).astimezone().date().isoformat()
+                day = datetime.fromisoformat(started_at).astimezone(clock).date().isoformat()
                 days[day] = days.get(day, 0) + cost
         return days
 
@@ -282,14 +293,21 @@ class UsageStore:
         async with self._database.read() as session:
             return [Group(*row) for row in await session.execute(query)]
 
-    async def spent(self, offset: int, limit: int) -> tuple[list[Spent], int]:
-        """List the answers with their tries, the newest first, and count them all."""
+    async def spent(
+        self, offset: int, limit: int, without: Sequence[str] = ()
+    ) -> tuple[list[Spent], int]:
+        """List the answers with their tries, the newest first, and count them all.
+
+        `without` leaves out calls that were made for these purposes.
+        """
         # All tries for a reply belong together, also those after "Send again".
         key = func.coalesce(ModelCallRow.reply_id, ModelCallRow.request_id)
         async with self._database.read() as session:
-            total = await session.scalar(select(func.count(key.distinct())))
+            wanted = ModelCallRow.purpose.not_in(without)
+            total = await session.scalar(select(func.count(key.distinct())).where(wanted))
             newest = (
                 select(key)
+                .where(wanted)
                 .group_by(key)
                 .order_by(func.max(ModelCallRow.started_at).desc(), key)
                 .offset(offset)

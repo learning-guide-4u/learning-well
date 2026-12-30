@@ -1,8 +1,12 @@
-export const THEMES = ['light', 'dark', 'system'] as const;
+export const THEMES = ['light', 'dark', 'contrast', 'system'] as const;
 export type Theme = (typeof THEMES)[number];
 
 const KEY = 'lumi.theme';
 const systemIsDark = () => window.matchMedia('(prefers-color-scheme: dark)');
+const systemWantsContrast = () => window.matchMedia('(prefers-contrast: more)');
+
+export const describeTheme = (theme: Theme): string =>
+  theme === 'contrast' ? 'high contrast' : theme;
 
 export function loadTheme(): Theme {
   const saved = localStorage.getItem(KEY);
@@ -14,14 +18,19 @@ export function saveTheme(theme: Theme): void {
   applyTheme();
 }
 
+/** High contrast is the dark look with stronger colours, so it needs both classes. */
 function applyTheme(): void {
   const theme = loadTheme();
+  const isStrong = theme === 'contrast' || (theme === 'system' && systemWantsContrast().matches);
   const isDark = theme === 'dark' || (theme === 'system' && systemIsDark().matches);
-  document.documentElement.classList.toggle('theme-dark', isDark);
+  document.documentElement.classList.toggle('theme-dark', isDark || isStrong);
+  document.documentElement.classList.toggle('theme-contrast', isStrong);
 }
 
-/** Applies the saved theme now and whenever the computer changes between light and dark. */
+/** Applies the saved theme now and whenever the computer changes its look. */
 export function startTheme(): void {
   applyTheme();
-  systemIsDark().addEventListener('change', applyTheme);
+  for (const query of [systemIsDark(), systemWantsContrast()]) {
+    query.addEventListener('change', applyTheme);
+  }
 }

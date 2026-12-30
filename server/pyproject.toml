@@ -1,7 +1,26 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "lumi-server"
-version = "0.1.0"
+description = "Lumi, a private desktop assistant that runs on your own computer"
 requires-python = ">=3.15"
+dynamic = ["version", "dependencies"]
+
+[project.scripts]
+lumi = "app.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "app.core.settings.VERSION" }
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+# The questions of the quality tests, and the finished screens. scripts/build_package.py adds them.
+"*" = ["*.json", "**/*.html", "**/*.js", "**/*.css", "**/*.svg", "**/*.txt", "**/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -17,4 +36,4 @@ select = ["E", "F", "I", "B", "UP"]
 strict = true
 explicit_package_bases = true
 mypy_path = "."
-files = ["app", "tests"]
+files = ["app", "tests", "scripts"]

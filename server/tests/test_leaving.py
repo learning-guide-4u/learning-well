@@ -166,7 +166,9 @@ def test_after_erasing_nothing_can_be_found_in_any_file(
         assert records(client, kind) == []
     assert events(client) == []
     counts = client.get(f"{API}/erase").json()["counts"]
-    assert {name for name, count in counts.items() if count} <= {"log_entries"}
+    # The new, empty database gets its daily copy again.
+    assert {name for name, count in counts.items() if count} <= {"log_entries", "backups"}
+    assert files_with([home, folder], "Zanzibar") == []
     log = client.get(f"{API}/audit").json()["items"]
     assert [line["deed"] for line in log] == ["erase"]
     assert client.post(f"{API}/audit/verify").json()["is_whole"]

@@ -7,8 +7,8 @@ interface DialogProps {
   title: string;
   /** A modal dialog covers the page. Without it, the panel stands beside the content. */
   isModal?: boolean;
-  /** At the right edge, or wide enough to compare two texts. */
-  size?: 'normal' | 'wide' | 'side';
+  /** At the right edge, wide enough to compare two texts, or a menu at the left edge. */
+  size?: 'normal' | 'wide' | 'side' | 'menu';
   onClose: () => void;
   children: ReactNode;
 }
@@ -44,6 +44,12 @@ export function Dialog({ title, isModal = true, size = 'normal', onClose, childr
         event.preventDefault(); // React removes the dialog, not the browser.
         onClose();
       }}
+      onClick={({ target, clientX }) => {
+        // Beside a menu, a click on the page closes it.
+        const element = dialog.current;
+        const isBeside = element && clientX > element.getBoundingClientRect().right;
+        if (size === 'menu' && target === element && isBeside) onClose();
+      }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         event.preventDefault();
@@ -51,12 +57,12 @@ export function Dialog({ title, isModal = true, size = 'normal', onClose, childr
         onClose();
       }}
     >
-      <header className={styles.header}>
+      <div className={styles.header}>
         <h2 id={titleId}>{title}</h2>
         <button type="button" className={styles.close} aria-label="Close" onClick={onClose}>
           <Icon name="x" />
         </button>
-      </header>
+      </div>
       {children}
     </dialog>
   );

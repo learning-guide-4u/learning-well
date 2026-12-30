@@ -18,11 +18,10 @@
   }
 }
 
-/* Above the menu at the bottom */
 @include screens.phone {
   .toaster {
     right: 14px;
-    bottom: 66px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
     max-width: calc(100vw - 28px);
   }
 }

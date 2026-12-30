@@ -182,6 +182,7 @@ def test_open_says_what_to_start_first(
 ) -> None:
     cli.main(["setup"])
     server_port = int(os.environ["LUMI_API_PORT"])
+    monkeypatch.setattr("app.cli.find_web", lambda: None)  # The screens are not built.
 
     assert cli.main(["open"]) == 2
     assert "Start the server first" in capsys.readouterr().err

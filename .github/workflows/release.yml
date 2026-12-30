@@ -1,0 +1,40 @@
+# A tag such as v1.0.0 makes a release: all checks run, and then the package appears on GitHub.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  package:
+    needs: checks
+    runs-on: windows-latest
+    permissions:
+      contents: write # Only this job may publish.
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Build the screens and the package
+        run: |
+          (cd client && npm ci && npm run build)
+          python server/scripts/build_package.py
+      - name: The tag and the package must have the same version
+        run: test -f "server/dist/lumi_server-${GITHUB_REF_NAME#v}-py3-none-any.whl"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" server/dist/*.whl --generate-notes

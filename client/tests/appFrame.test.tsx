@@ -35,6 +35,26 @@ test('shows the areas, the current page and the connection', async () => {
   expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
 });
 
+test('a phone has a menu with names, which closes after a choice', async () => {
+  const { user } = renderSignedIn();
+  const open = await screen.findByRole('button', { name: 'Menu' });
+  await user.click(open);
+  const menu = within(screen.getByRole('dialog', { name: 'Lumi' }));
+  expect(menu.getAllByRole('link').length).toBeGreaterThan(20);
+  expect(menu.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+  const rules = { 'color-contrast': { enabled: false } }; // Needs a real browser.
+  expect((await axe.run(document.body, { rules })).violations).toEqual([]);
+
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(open).toHaveFocus();
+
+  await user.click(open);
+  await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Settings' }));
+  await waitFor(() => expect(document.title).toBe('Settings · Lumi'));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 test('says that the backend is not reachable, and recovers', async () => {
   stopBackend();
   const { user } = renderSignedIn();

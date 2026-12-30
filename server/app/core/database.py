@@ -10,7 +10,9 @@ import sqlite3
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable, Hashable, Sequence
 from contextlib import asynccontextmanager, closing
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +34,13 @@ from app.core.errors import LumiError
 DATABASE_NAME = "lumi.db"
 BACKUP_FOLDER = "backups"
 MIGRATIONS = Path(__file__).parent.parent / "migrations"
-PREVIOUS_RELEASE = "0011"
+PREVIOUS_RELEASE = "0012"
 """The last step of the release before this one. Lumi can go back to it."""
 MOST_REUSED = 50
+DAILY = "daily"
+KEPT_DAILY = 7
+EVERY_DAY = timedelta(hours=20)
+"""A little less than a day, because Lumi does not start at the same minute each morning."""
 
 
 def to_text(time: datetime) -> str:
@@ -174,7 +180,7 @@ def upgrade_database(data_folder: Path) -> bool:
         reason = error.orig if isinstance(error, SqlError) else error
         raise DatabaseError(
             f"{file} could not be opened or upgraded ({reason}). Nothing was changed. "
-            f"Earlier copies, if any, are in {data_folder / BACKUP_FOLDER}."
+            "To go back to the newest good copy, run: python -m app repair"
         ) from error
     finally:
         engine.dispose()
@@ -214,7 +220,7 @@ def remove_old_backups(data_folder: Path, before: datetime) -> int:
     """Delete the backups made before a time, because they still hold deleted data."""
     old = [
         copy
-        for copy in (data_folder / BACKUP_FOLDER).glob("lumi-*.db")
+        for copy in (data_folder / BACKUP_FOLDER).glob("*.db*")
         if copy.stat().st_mtime < before.timestamp()
     ]
     for copy in old:
@@ -253,6 +259,104 @@ def back_up(data_folder: Path, label: str) -> Path:
         source.backup(target)
     unfinished.replace(copy)
     return copy
+
+
+def back_up_daily(data_folder: Path) -> Path | None:
+    """Make today's copy, if there is none, and check it. The seven newest are kept."""
+    if (last := last_backup(data_folder)) and datetime.now(UTC) - made_at(last) < EVERY_DAY:
+        return None
+    if problem := find_damage(data_folder / DATABASE_NAME):
+        raise DatabaseError(f"{data_folder / DATABASE_NAME} is damaged ({problem}).")
+    copy = back_up(data_folder, DAILY)
+    if problem := find_damage(copy):
+        copy.unlink()
+        raise DatabaseError(f"The copy could not be read ({problem}).")
+    copies = sorted((data_folder / BACKUP_FOLDER).glob(f"lumi-*-step-{DAILY}.db"), reverse=True)
+    for old in copies[KEPT_DAILY:]:
+        old.unlink()
+    return copy
+
+
+def last_backup(data_folder: Path) -> Path | None:
+    """The names begin with the time, so the last one is the newest."""
+    return max((data_folder / BACKUP_FOLDER).glob("lumi-*.db"), default=None)
+
+
+def made_at(copy: Path) -> datetime:
+    return datetime.fromtimestamp(copy.stat().st_mtime, UTC)
+
+
+def find_damage(file: Path) -> str:
+    """Let SQLite read the whole file. Return what is wrong, or nothing if it is fine."""
+    if not file.exists():
+        return "it is missing"
+    try:
+        with closing(sqlite3.connect(file)) as database:
+            [state] = database.execute("PRAGMA quick_check(1)").fetchone()
+            if state == "ok":
+                database.execute("SELECT count(*) FROM records").fetchone()
+        return "" if state == "ok" else "its inner structure is broken"
+    except sqlite3.Error as error:
+        return str(error)
+
+
+def repair_database(data_folder: Path) -> tuple[Path, Path | None]:
+    """Put the newest good copy in the place of a damaged database.
+
+    The damaged files are kept under another name. Return the copy and the damaged file.
+    """
+    file = data_folder / DATABASE_NAME
+    copies = sorted((data_folder / BACKUP_FOLDER).glob("lumi-*.db"), reverse=True)
+    good = next((copy for copy in copies if not find_damage(copy)), None)
+    if good is None:
+        raise DatabaseError(
+            f"There is no good copy in {data_folder / BACKUP_FOLDER}. If you have an export, run: "
+            "python -m app restore <the zip file> --confirm"
+        )
+    new = data_folder / "repair.tmp"
+    with closing(sqlite3.connect(good)) as source, closing(sqlite3.connect(new)) as target:
+        source.backup(target)
+    kept = None
+    now = datetime.now(UTC).strftime("%Y-%m-%d-%H%M%S")
+    for end in ("-wal", "-shm", ""):  # The side files first. They belong to the damaged one.
+        old = data_folder / f"{DATABASE_NAME}{end}"
+        if old.exists():
+            kept = old.replace(data_folder / BACKUP_FOLDER / f"damaged-{now}.db{end}")
+    new.replace(file)
+    return good, kept
+
+
+@dataclass(frozen=True)
+class Fingerprint:
+    """A short code for everything in a database. Two databases with equal content share it."""
+
+    code: str
+    rows: dict[str, int]
+    """How many there are in each table."""
+    last_change: str
+    """When the newest version of anything was saved."""
+
+
+def fingerprint(file: Path) -> Fingerprint:
+    """Read every row of every table. The order of the rows and the free space do not count."""
+    total, rows = sha256(), dict[str, int]()
+    with closing(sqlite3.connect(file)) as database:
+        query = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        names = sorted(row[0] for row in database.execute(query))
+        for name in names:
+            if name.startswith("search"):  # The word index is made from the other tables.
+                continue
+            codes = sorted(
+                sha256(repr(row).encode()).digest()
+                for row in database.execute(f'SELECT * FROM "{name}"')
+            )
+            rows[name] = len(codes)
+            total.update(name.encode())
+            for code in codes:
+                total.update(code)
+        [last] = database.execute("SELECT max(saved_at) FROM versions").fetchone()
+    whole = total.hexdigest()[:16]
+    return Fingerprint("-".join(whole[n : n + 4] for n in range(0, 16, 4)), rows, last or "")
 
 
 def _run_steps(

@@ -19,7 +19,7 @@ from app.core.records import Priority, Reminder, load_record
 from app.models.tables import JobRow, RecordRow, ScheduleRow, UploadRow
 from app.repositories.records import NotFoundError
 
-type JobKind = Literal["reminder", "briefing", "import", "index", "run", "workflow"]
+type JobKind = Literal["reminder", "briefing", "import", "index", "run", "workflow", "test"]
 type JobStatus = Literal["waiting", "running", "retrying", "done", "failed", "cancelled", "dropped"]
 type UploadStatus = Literal["uploading", "sent", "blocked"]
 
@@ -96,6 +96,13 @@ class WorkStore:
             if row is None:
                 raise NotFoundError("This job does not exist.")
             return _job(row)
+
+    async def count_failed(self, since: datetime) -> int:
+        query = select(func.count(JobRow.id)).where(
+            JobRow.status == "failed", JobRow.finished_at >= to_text(since)
+        )
+        async with self._database.read() as session:
+            return await session.scalar(query) or 0
 
     async def next_jobs(self, now: datetime, limit: int, without: Sequence[str]) -> list[Job]:
         """List the jobs that can start now, in the order of their turn."""

@@ -14,6 +14,7 @@ from app.services.answers import Answers
 from app.services.chat import ChatService
 from app.services.choices import Choices
 from app.services.contradictions import Contradictions
+from app.services.evaluation import Evaluation
 from app.services.extensions import Extensions
 from app.services.files import FileService
 from app.services.gateway import Gateway
@@ -22,6 +23,7 @@ from app.services.knowledge import Knowledge
 from app.services.leaving import Leaving
 from app.services.meetings import Meetings
 from app.services.memories import Memories
+from app.services.monitoring import Monitoring
 from app.services.quality import Quality
 from app.services.router import EntryPoint
 from app.services.routines import Routines
@@ -234,6 +236,22 @@ def get_triggers(request: Request) -> Triggers:
 
 
 Starters = Annotated[Triggers, Depends(get_triggers)]
+
+
+def get_monitoring(request: Request) -> Monitoring:
+    monitoring: Monitoring = request.app.state.monitoring
+    return monitoring
+
+
+Monitor = Annotated[Monitoring, Depends(get_monitoring)]
+
+
+def get_evaluation(request: Request) -> Evaluation:
+    evaluation: Evaluation = request.app.state.evaluation
+    return evaluation
+
+
+Testing = Annotated[Evaluation, Depends(get_evaluation)]
 
 
 def get_routines(request: Request) -> Routines:

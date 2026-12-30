@@ -1,6 +1,4 @@
-"""Commands: setup, run, open, get-model, settings, activity, load-samples, hooks, mcp,
-undo-upgrade, verify-log and restore.
-"""
+"""All commands of Lumi. `python -m app --help` lists them."""
 
 import argparse
 import asyncio
@@ -11,9 +9,12 @@ import socket
 import subprocess
 import sys
 import webbrowser
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import suppress
+from datetime import UTC, datetime
 from pathlib import Path
+from threading import Thread
+from time import monotonic
 from types import FrameType
 from typing import Any
 from urllib.error import URLError
@@ -21,9 +22,22 @@ from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
 import uvicorn
+from fastapi import FastAPI
 
+from app.api.web import find_web
+from app.core.crashes import CrashReports, add_state, mark_running, mark_stopped
 from app.core.data_folder import create_data_folder, open_data_folder
-from app.core.database import Database, undo_upgrade, upgrade_database
+from app.core.database import (
+    DATABASE_NAME,
+    Database,
+    back_up,
+    find_damage,
+    fingerprint,
+    made_at,
+    repair_database,
+    undo_upgrade,
+    upgrade_database,
+)
 from app.core.errors import LumiError
 from app.core.logs import configure_logging, set_log_level
 from app.core.observability import (
@@ -46,9 +60,21 @@ from app.core.settings import (
     lumi_home,
 )
 from app.main import create_app
+from app.repositories.evaluation import QualityTest
 from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
 from app.repositories.safety import check_file
+from app.services.assistants import NOW
+from app.services.drills import DRILLS, run_drill
+from app.services.evaluation import (
+    CATEGORIES,
+    Evaluation,
+    changed_assistants,
+    result_of,
+    save_wording,
+    tested_wording,
+    texts_of,
+)
 from app.services.hooks import add_hook, script_folders
 from app.services.leaving import finish_erasing, restore
 from app.services.meaning import Meaning
@@ -101,7 +127,31 @@ def get_model(home: Path) -> None:
     print(f"The model is in {meaning.folder}. From now on it works without the internet.")
 
 
-def run(home: Path, overrides: dict[str, str]) -> None:
+def start(home: Path) -> None:
+    """Do all that is needed to use Lumi: prepare it, start it and open it."""
+    if find_web() is None:
+        raise LumiError(
+            "The screens are not built yet. In the folder client, run: npm.cmd run build"
+        )
+    environment = load_environment(home)
+    if TOKEN_VARIABLE not in environment:
+        setup(home, None)
+        environment = load_environment(home)
+    settings = SettingsStore(home, environment).current
+    if not settings.data_folder.exists():
+        create_data_folder(settings.data_folder)
+    own_page = f"http://{HOST}:{settings.api_port}"
+    if is_answering(settings.api_port):
+        print("Lumi is running already.")
+        open_page(home, own_page)
+        return
+    print("Press Ctrl+C to stop Lumi.")
+    run(home, {}, lambda: open_page(home, own_page))
+
+
+def run(
+    home: Path, overrides: dict[str, str], when_ready: Callable[[], None] | None = None
+) -> None:
     environment = load_environment(home)
     if finish_erasing(home):
         print("Your data was still being erased when Lumi stopped. Now it is gone.")
@@ -111,8 +161,15 @@ def run(home: Path, overrides: dict[str, str]) -> None:
     open_data_folder(settings.data_folder)
     redactor = Redactor(find_secrets(environment))
     recorder.configure(settings.data_folder, redactor)
+    recovery: float | None = None
     with recorder.run("start-up", port=settings.api_port):
         require_free_port(settings.api_port)
+        if mark_running(settings.data_folder):
+            print("Lumi ended suddenly the last time. Checking the data ...")
+            recovery = monotonic()
+            CrashReports(settings.data_folder).note_sudden_stop()
+            if (settings.data_folder / DATABASE_NAME).exists():
+                require_whole(settings.data_folder)
         configure_logging(settings.data_folder, settings.log_level, redactor)
         with recorder.step("database upgrade") as step:
             step.add(changed=upgrade_database(settings.data_folder))
@@ -130,7 +187,19 @@ def run(home: Path, overrides: dict[str, str]) -> None:
             home / ".env",
         )
     # Requests are recorded by Lumi itself, so the web server does not log them.
-    app = create_app(store, api_token, keys)
+    app = create_app(store, api_token, keys, find_web())
+    reports: CrashReports = app.state.monitoring.crashes
+    logging.getLogger().addHandler(reports)
+
+    def ready() -> None:
+        if recovery is not None:
+            now = datetime.now(UTC).isoformat(timespec="seconds")
+            seconds = f"{monotonic() - recovery:.1f}"
+            add_state(settings.data_folder, recovered_at=now, recovery_seconds=seconds)
+            logger.info("The data is whole. Lumi was back after %s s", seconds)
+        if when_ready:
+            Thread(target=when_ready, daemon=True).start()
+
     config = uvicorn.Config(
         app,
         host=HOST,
@@ -140,17 +209,35 @@ def run(home: Path, overrides: dict[str, str]) -> None:
         timeout_graceful_shutdown=2,
     )
     # Ctrl+C is the usual way to stop Lumi. The server passes it on after it has stopped properly.
+    server = LumiServer(config)
+    server.when_ready = ready
     with suppress(KeyboardInterrupt):
-        LumiServer(config).run()
+        server.run()
+    mark_stopped(settings.data_folder)
     logger.info("Lumi has stopped")
 
 
 class LumiServer(uvicorn.Server):
     """Ends the live feed and the open replies first, so that stopping Lumi is quick."""
 
+    when_ready: Callable[[], None] = staticmethod(lambda: None)
+
+    async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+        await super().startup(sockets)
+        if self.started:
+            self.when_ready()
+
     def handle_exit(self, sig: int, frame: FrameType | None) -> None:
         self.config.app.state.end_streams()  # type: ignore[union-attr]
         super().handle_exit(sig, frame)
+
+
+def require_whole(data_folder: Path) -> None:
+    if damage := find_damage(data_folder / DATABASE_NAME):
+        raise LumiError(
+            f"The database is damaged ({damage}). Nothing was changed. "
+            "To go back to the newest good copy, run: python -m app repair"
+        )
 
 
 def require_free_port(port: int) -> None:
@@ -171,6 +258,10 @@ def open_app(home: Path) -> None:
     if not settings.allowed_origins:
         raise LumiError("The allowed_origins setting is empty, so no page may use Lumi.")
     page = settings.allowed_origins[0]
+    own_page = f"http://{HOST}:{settings.api_port}"
+    if not is_answering(urlsplit(page).port or 80) and is_answering(settings.api_port):
+        if find_web():
+            page = own_page
     page_port = urlsplit(page).port or 80
     if not is_answering(settings.api_port):
         raise LumiError(
@@ -182,6 +273,13 @@ def open_app(home: Path) -> None:
             f"Nothing answers at {page}. "
             "Start the client first: npm.cmd start, in the client folder"
         )
+    open_page(home, page)
+
+
+def open_page(home: Path, page: str) -> None:
+    """Open a page of Lumi with a link that signs in, and that works once."""
+    environment = load_environment(home)
+    settings = SettingsStore(home, environment).current
     code = SessionSigner(load_api_token(environment)).create_link_code()
     # The browser never sends the part after # to a server, so the code stays out of its logs.
     values = urlencode({"backend": f"{HOST}:{settings.api_port}", "code": code})
@@ -250,10 +348,16 @@ def restore_export(home: Path, file: Path, confirmed: bool) -> None:
     open_data_folder(store.current.data_folder)
     if is_answering(store.current.api_port):
         raise LumiError("Stop Lumi first.")
-    backup = restore(home, store, file, confirmed)
-    print("Everything from the export is back. Start Lumi: python -m app run")
-    if backup:
-        print(f"What was there before is in the backup {backup}")
+    done = restore(home, store, file, confirmed)
+    print(f"{sum(done.content.rows.values())} entries are back.")
+    if done.is_same:
+        print(f"They are exactly what was exported. Fingerprint: {done.content.code}")
+    if done.content.last_change:
+        last = datetime.fromisoformat(done.content.last_change).astimezone()
+        print(f"The last change in it is from {last:%Y-%m-%d %H:%M}. Later ones are not in it.")
+    if done.backup:
+        print(f"What was there before is in the backup {done.backup}")
+    print("Start Lumi: python -m app start")
 
 
 def verify_log(file: Path) -> int:
@@ -270,6 +374,154 @@ def verify_log(file: Path) -> int:
         return 0
     print(f"Problem found: {result.problem}")
     return 1
+
+
+def repair(home: Path, confirmed: bool) -> None:
+    """Go back to the newest good copy, if the database is damaged."""
+    settings = SettingsStore(home, load_environment(home)).current
+    folder = settings.data_folder
+    open_data_folder(folder)
+    if is_answering(settings.api_port):
+        raise LumiError("Stop Lumi first.")
+    damage = find_damage(folder / DATABASE_NAME)
+    if not damage and not confirmed:
+        print("The database is whole. There is nothing to repair.")
+        return
+    if damage:
+        print(f"The database is damaged: {damage}.")
+    good, kept = repair_database(folder)
+    made = made_at(good).astimezone()
+    print(f"Lumi is back at the copy from {made:%Y-%m-%d %H:%M}. Later changes are not in it.")
+    if kept:
+        print(f"The file from before is kept: {kept}")
+    add_state(folder, damage="")
+
+
+def make_backup(home: Path) -> None:
+    folder = SettingsStore(home, load_environment(home)).current.data_folder
+    open_data_folder(folder)
+    require_whole(folder)
+    copy = back_up(folder, "by-hand")
+    print(f"The copy is {copy}")
+    show_fingerprint(home, copy)
+
+
+def show_fingerprint(home: Path, file: Path | None) -> None:
+    """Print a short code for the content. Two databases with the same code hold the same."""
+    if file is None:
+        folder = SettingsStore(home, load_environment(home)).current.data_folder
+        open_data_folder(folder)
+        file = folder / DATABASE_NAME
+    if damage := find_damage(file):
+        raise LumiError(f"{file} cannot be read ({damage}).")
+    found = fingerprint(file)
+    print(f"Fingerprint: {found.code}")
+    print(", ".join(f"{name}: {count}" for name, count in found.rows.items() if count))
+
+
+def show_health(home: Path) -> None:
+    app, close = offline_app(home)
+    try:
+        for item in asyncio.run(with_closing(app.state.monitoring.health(), close)):
+            sign = {"good": "ok     ", "note": "look at", "problem": "PROBLEM"}[item.state]
+            print(f"{sign}  {item.name}: {item.says}")
+    except OSError as error:
+        raise LumiError("The data folder cannot be read.") from error
+
+
+def offline_app(home: Path) -> tuple[FastAPI, Callable[[], Awaitable[None]]]:
+    """All parts of Lumi, without the web server and without work in the background."""
+    environment = load_environment(home)
+    store = SettingsStore(home, environment)
+    folder = store.current.data_folder
+    open_data_folder(folder)
+    upgrade_database(folder)
+    recorder.configure(folder, Redactor(find_secrets(environment)))
+    app = create_app(store, load_api_token(environment), KeyRing(environment, home))
+    return app, app.state.close
+
+
+async def with_closing[T](work: Awaitable[T], close: Callable[[], Awaitable[None]]) -> T:
+    try:
+        return await work
+    finally:
+        await close()
+
+
+def check_quality(home: Path, repeats: int, most_usd: str, saves: bool, every: bool) -> int:
+    """Test the wording of the prompts. 0: fine, 1: worse, 3: not enough proof."""
+    changed = changed_assistants()
+    app, close = offline_app(home)
+    testing: Evaluation = app.state.evaluation
+
+    async def work() -> int:
+        try:
+            order = await app.state.gateway.order()
+            usable = [model for model in order if not app.state.gateway.problem(model)]
+            if not usable:
+                raise LumiError("This needs a language model. Put a key into the .env file first.")
+            content: dict[str, Any] = {
+                "model": usable[0].id,
+                "assistant": changed[0] if len(changed) == 1 and not every else "",
+                "repeats": repeats,
+                "most_usd": most_usd,
+            }
+            if changed:
+                content |= {"old": tested_wording()["texts"], "new": texts_of(NOW)}
+                print(f"Changed since the last test: {', '.join(changed)}")
+            test = QualityTest("compare" if changed else "test", content)
+            await testing.store.add(test)
+
+            async def report(done: int, total: int, note: str) -> None:
+                print(f"\r{note}", end="", flush=True)
+
+            print(f"Asking {usable[0].name}. The limit is ${most_usd}.")
+            await testing.run(test, report)
+            print()
+            test = await testing.store.test(test.id)
+            if test.status != "done":
+                raise LumiError(test.problem)
+            result = result_of((await testing.store.scores([test.id]))[test.id])
+            for part in result.categories:
+                old = f"{part.old.middle:.2f} -> " if part.old else ""
+                new = part.new
+                print(
+                    f"  {CATEGORIES[part.category]:<20} {old}{new.middle:.2f}"
+                    f"  (likely {new.low:.2f} to {new.high:.2f})"
+                )
+            print(result.says)
+            if result.is_passed is False:
+                compared = result.whole and result.whole.comparison
+                unsure = compared and compared.verdict == "unsure" and not compared.broken
+                is_worse = any(
+                    part.comparison and part.comparison.verdict == "worse"
+                    for part in result.categories
+                )
+                return 3 if unsure and not is_worse else 1
+            if saves:
+                save_wording(test, result)
+                print("Saved as the tested wording. Commit the file baseline.json with the change.")
+            return 0
+        finally:
+            await app.state.gateway.saved()
+            await close()
+
+    return asyncio.run(work())
+
+
+def drill() -> int:
+    """Break a practice copy of Lumi in all known ways. Return 1 if one drill fails."""
+    print("Each drill breaks a practice copy in a temporary folder. Your data is not touched.")
+    failed = 0
+    for item in DRILLS:
+        outcome = asyncio.run(run_drill(item))
+        failed += not outcome.is_passed
+        sign = "ok    " if outcome.is_passed else "FAILED"
+        print(f"\n{sign}  {item.name}")
+        print(f"        Must be true: {item.target}, within {item.seconds:g} s")
+        print(f"        Took {outcome.seconds:.1f} s. {outcome.says}")
+    print(f"\n{len(DRILLS) - failed} of {len(DRILLS)} drills passed.")
+    return 1 if failed else 0
 
 
 def load_samples(home: Path, folder: Path) -> None:
@@ -384,6 +636,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     setup_parser = commands.add_parser("setup", help="prepare Lumi on this computer")
     setup_parser.add_argument("--data-folder", help="where to keep your data")
+    commands.add_parser("start", help="prepare Lumi if needed, start it and open it")
     commands.add_parser("get-model", help="download the model for the search by meaning, once")
     run_parser = commands.add_parser("run", help="start the server")
     run_parser.add_argument(
@@ -407,6 +660,24 @@ def main(arguments: Sequence[str] | None = None) -> int:
     restore_parser = commands.add_parser("restore", help="bring back everything from an export")
     restore_parser.add_argument("file", type=Path, help="the zip file")
     restore_parser.add_argument("--confirm", action="store_true", help="replace what is there")
+    commands.add_parser("backup", help="copy the database now, and check the copy")
+    repair_parser = commands.add_parser("repair", help="replace a damaged database by a good copy")
+    repair_parser.add_argument(
+        "--confirm",
+        action="store_true",
+        help="go back to the last copy, also if nothing is damaged",
+    )
+    print_parser = commands.add_parser("fingerprint", help="show a short code for all the data")
+    print_parser.add_argument("file", nargs="?", type=Path, help="a copy, to compare it")
+    commands.add_parser("health", help="say in plain words how Lumi is")
+    commands.add_parser("drill", help="break a practice copy, and see how Lumi recovers")
+    quality_parser = commands.add_parser(
+        "check-quality", help="test the prompts, before a change is shared"
+    )
+    quality_parser.add_argument("--repeats", type=int, default=3, help="answers for each question")
+    quality_parser.add_argument("--most-usd", default="2.00", help="stop at this cost")
+    quality_parser.add_argument("--save", action="store_true", help="remember what was tested")
+    quality_parser.add_argument("--all", action="store_true", help="also ask unchanged assistants")
     commands.add_parser("mcp", help="let another program use Lumi's tools, over MCP")
     commands.add_parser("settings", help="show each setting and where it comes from")
     activity_parser = commands.add_parser("activity", help="show what Lumi did")
@@ -433,6 +704,20 @@ def main(arguments: Sequence[str] | None = None) -> int:
     try:
         if options.command == "setup":
             setup(home, options.data_folder)
+        elif options.command == "start":
+            start(home)
+        elif options.command == "backup":
+            make_backup(home)
+        elif options.command == "repair":
+            repair(home, options.confirm)
+        elif options.command == "fingerprint":
+            show_fingerprint(home, options.file)
+        elif options.command == "health":
+            show_health(home)
+        elif options.command == "drill":
+            return drill()
+        elif options.command == "check-quality":
+            return check_quality(home, options.repeats, options.most_usd, options.save, options.all)
         elif options.command == "get-model":
             get_model(home)
         elif options.command == "run":

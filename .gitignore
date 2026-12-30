@@ -29,6 +29,12 @@ playwright-report/
 test-results/
 *.tsbuildinfo
 
+# Packages
+server/app/web/
+server/build/
+*.egg-info/
+*.whl
+
 # Editors and OS
 .vscode/
 .idea/

@@ -29,6 +29,8 @@ const RulesPage = lazy(() => import('@/pages/RulesPage/RulesPage'));
 const AuditPage = lazy(() => import('@/pages/AuditPage/AuditPage'));
 const PrivacyPage = lazy(() => import('@/pages/PrivacyPage/PrivacyPage'));
 const UsagePage = lazy(() => import('@/pages/UsagePage/UsagePage'));
+const MonitoringPage = lazy(() => import('@/pages/MonitoringPage/MonitoringPage'));
+const ChecksPage = lazy(() => import('@/pages/ChecksPage/ChecksPage'));
 const ModelsPage = lazy(() => import('@/pages/ModelsPage/ModelsPage'));
 const TrashPage = lazy(() => import('@/pages/TrashPage/TrashPage'));
 const SettingsPage = lazy(() => import('@/pages/SettingsPage/SettingsPage'));
@@ -62,6 +64,8 @@ export function App() {
         <Route path="/audit" element={<AuditPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/usage" element={<UsagePage />} />
+        <Route path="/monitoring" element={<MonitoringPage />} />
+        <Route path="/monitoring/quality" element={<ChecksPage />} />
         <Route path="/models" element={<ModelsPage />} />
         <Route path="/trash" element={<TrashPage />} />
         <Route path="/settings" element={<SettingsPage />} />

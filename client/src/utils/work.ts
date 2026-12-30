@@ -25,6 +25,7 @@ const KINDS = {
   index: 'Documents',
   run: 'Assistant',
   workflow: 'Workflow',
+  test: 'Quality test',
 } as const;
 export const kindOf = (job: Job): string => KINDS[job.kind];
 

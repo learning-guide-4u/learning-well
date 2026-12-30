@@ -93,7 +93,9 @@ export interface ModelCall {
     | 'email'
     | 'learn'
     | 'route'
-    | 'workflow';
+    | 'workflow'
+    | 'test'
+    | 'judge';
   /** "ok", "stopped", or a kind of failure. */
   result: string;
   detail: string;

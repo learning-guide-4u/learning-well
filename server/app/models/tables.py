@@ -514,6 +514,54 @@ class TriggerRow(Base):
     state: Mapped[dict[str, Any]] = mapped_column(JSON)
 
 
+class QualityTestRow(Base):
+    """One test of the assistants, or a comparison of two wordings of their instructions."""
+
+    __tablename__ = "quality_tests"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+    status: Mapped[str]
+    problem: Mapped[str]
+    content: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """What was tested, and with which wording."""
+    job_id: Mapped[str | None]
+    created_at: Mapped[str] = mapped_column(index=True)
+    finished_at: Mapped[str | None]
+
+
+class ScoreRow(Base):
+    """One answer to one test question."""
+
+    __tablename__ = "scores"
+
+    test_id: Mapped[str] = mapped_column(
+        ForeignKey("quality_tests.id", ondelete="CASCADE"), primary_key=True
+    )
+    side: Mapped[str] = mapped_column(primary_key=True)
+    """Old or new wording."""
+    case_id: Mapped[str] = mapped_column(primary_key=True)
+    number: Mapped[int] = mapped_column(primary_key=True)
+    """The same question is asked several times, because the answers differ."""
+    category: Mapped[str]
+    score: Mapped[float]
+    detail: Mapped[dict[str, Any]] = mapped_column(JSON)
+    cost: Mapped[int]
+    ms: Mapped[int]
+
+
+class CaseRow(Base):
+    """A test question for an own assistant. Lumi wrote it, and the user has looked at it."""
+
+    __tablename__ = "cases"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    assistant: Mapped[str] = mapped_column(index=True)
+    content: Mapped[dict[str, Any]] = mapped_column(JSON)
+    is_on: Mapped[bool]
+    created_at: Mapped[str]
+
+
 class VersionRow(Base):
     """A full copy of one version of a record, including the current one."""
 

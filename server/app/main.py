@@ -24,6 +24,7 @@ from app.api.v1 import (
     files,
     hooks,
     models,
+    monitoring,
     session,
     system,
     work,
@@ -32,11 +33,14 @@ from app.api.v1 import (
 from app.api.v1 import records as record_routes
 from app.api.v1 import runs as run_routes
 from app.api.v1 import safety as safety_routes
+from app.api.web import serve_web
+from app.core.crashes import CrashReports
 from app.core.database import Database
 from app.core.providers import KeyRing
 from app.core.sessions import SessionSigner
-from app.core.settings import SettingsStore
+from app.core.settings import VERSION, SettingsStore
 from app.repositories.documents import DocumentStore
+from app.repositories.evaluation import EvaluationStore
 from app.repositories.folders import FolderStore
 from app.repositories.hooks import HookStore
 from app.repositories.index import Index
@@ -55,17 +59,19 @@ from app.services.connections import Connections
 from app.services.contradictions import Contradictions
 from app.services.document_tools import DocumentTools
 from app.services.emails import Emails
+from app.services.evaluation import Evaluation
 from app.services.extensions import Extensions
 from app.services.files import FileService
 from app.services.gateway import Gateway
 from app.services.hooks import HookRunner
 from app.services.jobs import JobRunner, LiveFeed, Report, Worker
-from app.services.keeping import keep_tidy
+from app.services.keeping import keep_tidy, send_reports
 from app.services.knowledge import Knowledge
 from app.services.leaving import Leaving, clear_exports
 from app.services.meaning import Meaning
 from app.services.meetings import Meetings
 from app.services.memories import Memories
+from app.services.monitoring import Monitoring
 from app.services.quality import Quality
 from app.services.retrieval import Retrieval
 from app.services.router import EntryPoint
@@ -81,8 +87,11 @@ from app.services.uploads import UploadService
 from app.services.workflows import Workflows
 
 
-def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> FastAPI:
+def create_app(
+    store: SettingsStore, api_token: SecretStr, keys: KeyRing, web: Path | None = None
+) -> FastAPI:
     database = Database(store.current.data_folder)
+    crashes = CrashReports(store.current.data_folder)
     records = RecordStore(database)
     hook_store = HookStore(database)
     work_store, feed = WorkStore(database), LiveFeed()
@@ -121,6 +130,10 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     file_service.plugin_folders = lambda: [
         Path(item.source["folder"]) for item in own.sets if item.kind == "plugin"
     ]
+    evaluation = Evaluation(
+        EvaluationStore(database), work_store, gateway, store, feed, own,
+        lambda: knowledge.meaning, create_app,
+    )  # fmt: skip
     triggers = Triggers(flows, workflow_store, records, hook_store)
 
     async def names_in_files() -> set[str]:
@@ -144,6 +157,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         "index": Worker(knowledge.work),
         "run": Worker(runs.work),
         "workflow": Worker(flows.work),
+        "test": Worker(evaluation.work),
     }
     jobs = JobRunner(work_store, store, feed, workers, uploads.tidy)
 
@@ -154,6 +168,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     knowledge.start_jobs, knowledge.after_run = jobs.look_now, after_indexing
     runs.start_jobs, runs.cancel_job = jobs.look_now, jobs.cancel
     flows.start_jobs = jobs.look_now
+    evaluation.start_jobs, evaluation.cancel_job = jobs.look_now, jobs.cancel
 
     tasks: list[asyncio.Task[None]] = []
 
@@ -162,6 +177,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         works = (
             follow_settings_file(store),
             keep_tidy(records, store, usage, safety.store),
+            send_reports(crashes, store),
             HookRunner(hook_store, store, triggers.hear).run(),
             jobs.run(),
             knowledge.watch(),
@@ -193,7 +209,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
         await database.close()
 
     # The normal FastAPI documentation page loads its files from the internet. This one does not.
-    app = FastAPIOffline(title="Lumi", version="0.1.0", redoc_url=None, lifespan=lifespan)
+    app = FastAPIOffline(title="Lumi", version=VERSION, redoc_url=None, lifespan=lifespan)
     app.state.settings_store = store
     app.state.records = records
     app.state.files = file_service
@@ -206,6 +222,8 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     app.state.uploads = uploads
     app.state.jobs = jobs
     app.state.chat = replies
+    app.state.assistants = assistants
+    app.state.evaluation = evaluation
     app.state.runs = runs
     app.state.meetings = meetings
     app.state.memories = memories
@@ -216,8 +234,18 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     app.state.workflows = flows
     app.state.triggers = triggers
     app.state.routines = Routines(flows, records, gateway, own)
+    app.state.monitoring = Monitoring(records, usage, run_store, work_store, store, crashes)
     app.state.leaving = Leaving(database, store, index, safety, stop_all, start_all)
     app.state.choices = Choices(gateway, store)
+
+    async def close() -> None:
+        """For commands that use the parts of Lumi without starting it."""
+        await gateway.saved()
+        knowledge.close()
+        uploads.close()
+        await database.close()
+
+    app.state.close = close
 
     def end_streams() -> None:
         feed.close()
@@ -255,9 +283,11 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     v1.include_router(session.sign_in_router)
     routers = (
         session, system, record_routes, calendar, files, hooks, chat, models, work, documents,
-        run_routes, safety_routes, extensions, workflows,
+        run_routes, safety_routes, extensions, workflows, monitoring,
     )  # fmt: skip
     for router in (module.router for module in routers):
         v1.include_router(router, dependencies=[Depends(require_session)])
     app.include_router(v1)
+    if web:
+        serve_web(app, web)
     return app

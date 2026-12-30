@@ -87,18 +87,20 @@
   outline: 0;
 }
 
-/* On a phone, the menu is at the bottom, where the thumb reaches it. */
 @include screens.phone {
-  .shell {
-    flex-direction: column-reverse;
-  }
-
   .bar {
     gap: var(--space-2);
     padding: 0 14px;
   }
 
   .content {
-    padding: 14px;
+    padding: 14px 14px calc(14px + env(safe-area-inset-bottom));
+  }
+}
+
+/* The cost is in the menu too. */
+@media (max-width: 439px) {
+  .bar > a {
+    display: none;
   }
 }

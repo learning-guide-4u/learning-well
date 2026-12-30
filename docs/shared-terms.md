@@ -126,6 +126,18 @@ These words have one meaning in the code, on the screens and in the API.
 - **The state of a workflow run:** `waiting`, `running`, `asking` (it waits for the user), `done`, `failed`, `stopped` or
   `undone`.
 
+## Monitoring
+
+- **A quality test** asks assistants questions with known answers. Its kinds are `test`, `compare` (two wordings) and
+  `judge` (the judge itself).
+- **A case** is one test question, with what a good answer needs. **A score** is between 0 and 1.
+- **The judge** is a language model that grades answers. **The wording** is the instructions of an assistant.
+- **The verdict** of a comparison is `better`, `worse`, `same` (no worse) or `unsure` (not proven).
+- **A forecast** is a range in which 8 of 10 possible results lie.
+- **A fingerprint** is a short code for all data. Equal codes mean equal data.
+- **A drill** causes a failure in a practice copy, to see if Lumi recovers.
+- **A crash report** describes an error inside Lumi, without any words of the user.
+
 ## Allowed folders
 
 Lumi can only use folders that the user has allowed. There is one gate for this, in

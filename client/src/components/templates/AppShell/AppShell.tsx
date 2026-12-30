@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { NavRail, type NavItem } from '@/components/organisms/NavRail/NavRail';
+import { NavMenu, NavRail, type NavItem } from '@/components/organisms/NavRail/NavRail';
 import styles from './AppShell.module.scss';
 
 interface AppShellProps {
@@ -28,6 +28,7 @@ export function AppShell(props: AppShellProps) {
       <NavRail groups={navigation} />
       <div className={styles.column}>
         <header className={styles.bar}>
+          <NavMenu groups={navigation} />
           <h1>{title}</h1>
           {search}
           {status}

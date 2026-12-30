@@ -45,6 +45,8 @@ const PURPOSES: Record<string, string> = {
   learn: 'Learning about you',
   route: 'Choosing the assistant',
   workflow: 'Workflow',
+  test: 'Quality test',
+  judge: 'Judge of a quality test',
 };
 const messages = (number: number) => `${showCount(number)} message${number === 1 ? '' : 's'}`;
 

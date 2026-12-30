@@ -7,13 +7,13 @@
   overflow-y: auto;
   border-right: 1px solid var(--border);
   background: var(--bg-surface);
+}
 
-  ul {
-    padding: 0;
-    list-style: none;
-  }
+.group {
+  padding: 0;
+  list-style: none;
 
-  ul + ul {
+  + .group {
     margin-top: 6px;
     padding-top: 6px;
     border-top: 1px solid var(--border);
@@ -64,65 +64,43 @@
   font-weight: 700;
 }
 
-@media (max-width: 1023px) {
-  .rail {
-    width: 64px;
-  }
+/* A phone or tablet has a button for the menu instead. */
+.open {
+  display: none;
+  position: relative;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
 
-  .item {
-    position: relative;
-    justify-content: center;
+  &:hover {
+    background: var(--bg-sunken);
   }
 
   .badge {
     position: absolute;
-    top: -2px;
+    top: 0;
     right: 0;
   }
-
-  /* Hidden from sight, but still read aloud. */
-  .label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 
-/* A very low window has no room for the logo. */
-@media (max-height: 439px) {
-  .brand {
-    display: none;
-  }
-}
-
-/* A phone has a bar at the bottom, with all screens side by side. */
-@include screens.phone {
+@include screens.small {
   .rail {
-    display: flex;
-    flex-shrink: 0;
-    width: 100%;
-    padding: 4px 0 calc(4px + env(safe-area-inset-bottom));
-    overflow: auto hidden;
-    border-top: 1px solid var(--border);
-    border-right: 0;
-
-    ul {
-      display: contents;
-    }
-
-    li {
-      flex: 1 0 29px;
-    }
+    display: none;
   }
 
-  .brand {
-    display: none;
+  .open {
+    display: grid;
   }
 
   .item {
-    min-height: 44px;
-    padding: 0;
+    min-height: 44px; // Large enough for a finger.
+    font-size: 15px;
   }
 }

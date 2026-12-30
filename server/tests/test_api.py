@@ -68,7 +68,7 @@ def test_every_api_route_except_signing_in_needs_a_session(
 
 def test_status_reports_a_missing_key(client: TestClient) -> None:
     assert client.get("/api/v1/status").json() == {
-        "version": "0.1.0",
+        "version": "1.0.0",
         "llm_key_present": False,
         "llm_key_problem": "",
         "settings_problem": None,

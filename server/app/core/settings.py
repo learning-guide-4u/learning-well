@@ -17,6 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, f
 from app.core.errors import LumiError
 from app.core.rules import DEFAULT_RULES, Rule, check_rules
 
+VERSION = "1.0.0"
+"""The version of Lumi. pyproject.toml reads it from here."""
 ENV_PREFIX = "LUMI_"
 HOME_VARIABLE = "LUMI_HOME"
 TOKEN_VARIABLE = "LUMI_API_TOKEN"
@@ -112,6 +114,10 @@ class Settings(BaseModel):
     """How long a question waits for the user. After that it counts as no."""
     hide_personal: bool = True
     """Replace names, addresses and numbers by labels before a model sees them."""
+    share_crash_reports: bool = False
+    """Send reports about errors inside Lumi. They hold no text of the user."""
+    crash_report_address: str = Field(default="", max_length=300)
+    """Where they go. Without an address nothing is sent, also if sharing is on."""
     allowed_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
 
     @field_validator("log_level", mode="before")
@@ -135,6 +141,14 @@ class Settings(BaseModel):
                 "Use addresses on this computer without a slash at the end, "
                 "such as http://127.0.0.1:5173"
             )
+        return value
+
+    @field_validator("crash_report_address")
+    @classmethod
+    def require_safe_address(cls, value: str) -> str:
+        value = value.strip()
+        if value and not re.fullmatch(r"https://[^\s/@]+(?:/\S*)?", value):
+            raise ValueError("Use an address that begins with https://")
         return value
 
     @field_validator("rules")

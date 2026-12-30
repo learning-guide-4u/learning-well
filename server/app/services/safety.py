@@ -63,7 +63,7 @@ UNUSUAL = 3
 """So many times more than usual is worth an alert."""
 LEAST_DAYS, LEAST_COST, LEAST_FILES, LEAST_BLOCKED = 3, Decimal("0.20"), 100, 10
 NAMES_LAST_SECONDS = 300.0
-FREE = ("check", "compare")
+FREE = ("check", "compare", "test", "judge")
 """The user asks for these on the Models screen, so they are no action of an assistant."""
 
 NAMES = {**WHO, "you": "You", "lumi": "Lumi", "files": "Files screen"}

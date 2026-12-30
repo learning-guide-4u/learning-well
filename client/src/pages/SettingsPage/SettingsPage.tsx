@@ -18,7 +18,7 @@ import { disconnect, useAppDispatch, useAppSelector } from '@/store/store';
 import type { SettingsChanges } from '@/types/api';
 import { shortAddress } from '@/utils/connection';
 import { formatTime } from '@/utils/formatTime';
-import { loadTheme, saveTheme, THEMES } from '@/utils/theme';
+import { describeTheme, loadTheme, saveTheme, THEMES } from '@/utils/theme';
 import styles from './SettingsPage.module.scss';
 
 export default function SettingsPage() {
@@ -127,6 +127,7 @@ function AppearanceCard() {
       <SegmentedControl
         label="Appearance"
         options={THEMES}
+        describe={describeTheme}
         value={theme}
         onChange={(chosen) => {
           setTheme(chosen);

@@ -8,7 +8,7 @@ export type JobStatus =
 
 export interface Job {
   id: string;
-  kind: 'reminder' | 'briefing' | 'import' | 'index' | 'run' | 'workflow';
+  kind: 'reminder' | 'briefing' | 'import' | 'index' | 'run' | 'workflow' | 'test';
   title: string;
   priority: Priority;
   /** Retrying means that it failed and gets another try. Failed means that it gave up. */
@@ -177,5 +177,7 @@ export type News =
   | { about: 'run'; item: { id: string; kind: RunKind } }
   /** A step of a workflow has begun or ended. */
   | { about: 'workflow'; item: { id: string; workflow: string } }
+  /** A quality test goes on, or has ended. */
+  | { about: 'test'; item: { id: string } }
   /** Something waits for the user, or was decided. */
   | { about: 'safety'; item: { waiting: number; alerts: number } };

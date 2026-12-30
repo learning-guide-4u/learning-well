@@ -142,8 +142,12 @@ test('changes and remembers the appearance', async () => {
   expect(document.documentElement).toHaveClass('theme-dark');
   expect(localStorage.getItem('lumi.theme')).toBe('dark');
 
+  await user.click(screen.getByRole('radio', { name: 'high contrast' }));
+  expect(document.documentElement).toHaveClass('theme-dark', 'theme-contrast');
+
   await user.click(screen.getByRole('radio', { name: 'light' }));
   expect(document.documentElement).not.toHaveClass('theme-dark');
+  expect(document.documentElement).not.toHaveClass('theme-contrast');
 });
 
 test('has no accessibility problems', async () => {

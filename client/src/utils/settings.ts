@@ -74,6 +74,16 @@ const FIELDS: Record<string, Field> = {
     range: [1, 43_200],
     help: 'After this time, no answer counts as no.',
   },
+  share_crash_reports: {
+    label: 'Send crash reports',
+    options: ['false', 'true'],
+    help: 'Off unless you want it. See on the Monitoring screen what would be sent.',
+  },
+  crash_report_address: {
+    label: 'Address for crash reports',
+    isOptional: true,
+    help: 'Begins with https://. Without an address, nothing is ever sent.',
+  },
   brand_name: {
     label: 'Slides: name of your brand',
     isOptional: true,

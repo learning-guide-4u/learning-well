@@ -34,6 +34,7 @@ export function useLiveFeed() {
     let mustReload = false;
     let hasNewSteps = false;
     let mustAsk = false;
+    let hasTestNews = false;
     let hasFlowNews = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -46,11 +47,13 @@ export function useLiveFeed() {
       // A meeting adds tasks, and each step costs something.
       if (hasNewSteps) dispatch(workApi.util.invalidateTags(['Runs', 'Records', 'Usage']));
       if (hasFlowNews) dispatch(workApi.util.invalidateTags(['FlowRuns', 'Records', 'Usage']));
+      if (hasTestNews) dispatch(workApi.util.invalidateTags(['Tests', 'Usage']));
       if (mustAsk) dispatch(workApi.util.invalidateTags(['Safety', 'Approvals']));
       mustReload = false;
       hasNewSteps = false;
       hasFlowNews = false;
       mustAsk = false;
+      hasTestNews = false;
     }
 
     function hear(news: News) {
@@ -65,9 +68,11 @@ export function useLiveFeed() {
         if (job.kind === 'index' && job.status !== 'running') {
           dispatch(workApi.util.invalidateTags(['Documents']));
         }
+        if (job.kind === 'test') hasTestNews = true;
         if (job.kind === 'reminder' && job.status === 'done') notify(job);
       } else if (news.about === 'run') hasNewSteps = true;
       else if (news.about === 'workflow') hasFlowNews = true;
+      else if (news.about === 'test') hasTestNews = true;
       else if (news.about === 'safety') mustAsk = true;
       else if (news.about === 'start' || news.item?.status !== 'uploading') mustReload = true;
       if (news.about === 'start') mustAsk = true;

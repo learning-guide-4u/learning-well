@@ -7,7 +7,8 @@ import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
 
-from app.core.database import remove_old_backups
+from app.core.crashes import CrashReports, add_state
+from app.core.database import DatabaseError, back_up_daily, remove_old_backups
 from app.core.observability import recorder, remove_old_activity
 from app.core.settings import Settings, SettingsStore
 from app.repositories.records import DatedRecord, RecordStore
@@ -15,6 +16,7 @@ from app.repositories.safety import SafetyStore
 from app.repositories.usage import UsageStore
 
 EVERY_SECONDS = 24 * 60 * 60
+SEND_EVERY_SECONDS = 60
 # Quick saves are thinned out only after a day, so that nothing recent is lost.
 THIN_AFTER = timedelta(days=1)
 # How long before the rule for old items applies the user is told about it.
@@ -29,11 +31,35 @@ async def keep_tidy(
     """Apply the rules when Lumi starts, and then once a day."""
     while True:
         try:
+            folder = settings.current.data_folder
+            await asyncio.to_thread(back_up_daily, folder)
+            add_state(folder, damage="")
+        except DatabaseError as error:
+            add_state(settings.current.data_folder, damage="yes")
+            logger.error("%s Stop Lumi, and run: python -m app repair", error)
+        except OSError:
+            logger.exception("The daily copy could not be made. Lumi tries again tomorrow")
+        try:
             await apply_rules(store, settings, datetime.now(UTC), usage, safety)
         except Exception:
             # Tidying up can wait. The user's work goes on.
             logger.exception("The rules for old data could not be applied. Lumi tries again later")
         await asyncio.sleep(EVERY_SECONDS)
+
+
+async def send_reports(reports: CrashReports, settings: SettingsStore) -> None:
+    """Send crash reports, but only if the user has said yes and there is an address."""
+    while True:
+        values = settings.current
+        if not values.share_crash_reports:
+            reports.waiting.clear()  # Saying yes later must not send what happened before.
+        elif values.crash_report_address and reports.waiting:
+            try:
+                count = await asyncio.to_thread(reports.send, values.crash_report_address)
+                logger.info("Sent %d crash reports, as the settings allow", count)
+            except (OSError, ValueError) as error:
+                logger.warning("The crash reports could not be sent (%s)", type(error).__name__)
+        await asyncio.sleep(SEND_EVERY_SECONDS)
 
 
 async def expiring_soon(store: RecordStore, settings: Settings, now: datetime) -> list[DatedRecord]:

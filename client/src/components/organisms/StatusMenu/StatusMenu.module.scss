@@ -9,6 +9,16 @@
   }
 }
 
+/* On a phone, the green dot is enough as long as all is well. The word is still read aloud. */
+@media (max-width: 439px) {
+  .quiet {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 .toggle {
   display: grid;
   place-items: center;

@@ -380,7 +380,7 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 330 | Whether a workflow with mistakes can be saved | Yes, but it does not start | Nobody should lose work because it is not finished | Decided |
 | 331 | When a real run is allowed | After a successful simulation of exactly this content. A new title or description needs none | The brief asks for it before the first real run. A change makes a new workflow | Decided |
 | 332 | What the simulation does | It reads, and asks the model if the user wants that. It changes nothing, and each question counts as yes | Otherwise the steps after a question would never be seen | Decided |
-| 333 | How long an approval waits | 60 minutes, or as the step says. If wanted, it rings once before the end | A question at night should not block forever | Decided |
+| 333 | How long an approval waits, and what escalation means with one user | 60 minutes, or as the step says. There is nobody else to ask, so Lumi asks louder: before the end it rings like a reminder, on every screen | A question at night should not block forever | Decided |
 | 334 | What a no, or no answer, does | The run stops, or leaves out the next step, as the step says. After silence it can also go on, but then the rules decide about the next step | Silence is never a yes | Decided |
 | 335 | What a yes covers | Exactly the next step, which was shown | The user has seen only this one | Decided |
 | 336 | Which failures are tried again | Those that can pass, such as no connection. Up to three tries | A wrong value is still wrong the second time | Decided |
@@ -401,3 +401,42 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 351 | What two windows with the same workflow do | The second save is stopped, and the user can put it on top. Both versions stay in the history | Nobody's work may vanish | Decided |
 | 352 | How the drawing is made | Plain SVG and buttons, without a library | The project uses no such libraries, and the brief names it as optional | Decided |
 | 353 | What `undo-upgrade` loses in this step | Corrections, plug-ins, servers, own assistants, workflows and their runs. What they did stays | The older release does not know them | Decided |
+
+## M10
+
+| # | Gap | Answer | Why | Status |
+|---|---|---|---|---|
+| 354 | The menu on small windows | Below 1024 px, one button with three lines opens it. The design shows a bar with icons there | Icons without names are hard to understand on a touch screen, and a bar at the foot does not hold 25 screens | Changed from the design |
+| 355 | What "worse" means | The likely range of the difference lies below zero. For "no worse", it must not reach further down than 0.1 | One lower number can be chance. "Not proven" is a result of its own, and does not pass | Decided |
+| 356 | What counts as one piece of evidence | One question, not one answer | Ten answers to one question say little about all the others | Decided |
+| 357 | How often each question is asked | Three times, unless the user chooses more | It shows how much answers vary, at a fair price | Decided |
+| 358 | What happens if one group of questions gets worse, and the whole does not | The change does not pass | The mean hides exactly the mistake that the brief describes | Decided |
+| 359 | Who grades | First fixed rules on what was really done, then a model from 1 to 5 | A rule cannot be talked into anything | Decided |
+| 360 | Who checks the judge | 12 answers with fixed grades, set while Lumi was built. Whoever uses the scores should read them once in `cases.json`. At least 80 percent must be at most one step away, and good and bad must not be swapped | Otherwise its grades say nothing | Decided |
+| 361 | Where tests take place | In a second Lumi in a temporary folder, with invented data | The real code is tested, and no real data is touched or sent | Decided |
+| 362 | How changes are blocked, if GitHub has no key | The tested wording is saved in the project. A test fails if the present one differs | A person must run the quality test once, and cannot forget it | Decided |
+| 363 | How old wordings of M5 are compared | Each has a code. The page compares the present one with any other text | The texts themselves are in the history of the project | Decided |
+| 364 | Which model tests use | The default model of the user | Its answers are what the user gets | Decided |
+| 365 | What a test may cost | One dollar, unless the user says otherwise. The price is shown first | Nobody wants a surprise | Decided |
+| 366 | How cost is forecast | 2,000 possible futures, mixed from the last 28 days at most | It needs no assumption about the kind of curve | Decided |
+| 367 | When there is no forecast | With less than 5 whole days | It would be a guess | Decided |
+| 368 | What the next quarter is | The next 90 days from today | It answers the question of the manager on any day | Decided |
+| 369 | What a budget does | It informs. The limit in the rules of M8 can stop | As decided in M5 | Decided |
+| 370 | What the lookup of a run shows | Names from Lumi's own code, numbers, times and costs. Other texts are only counted | Somebody else may look at this screen | Decided |
+| 371 | How long runs can be found | As long as activity is kept, 90 days. Runs of assistants and costs longer | As decided in M1 | Decided |
+| 372 | What a crash report holds | The kind of error, places in Lumi's code, versions, times and how often | The words of an error can hold a name or a path | Decided |
+| 373 | Where crash reports go after a yes | To an address that the user enters. None is built in | There is no such service, and we do not pretend that there is one | Decided |
+| 374 | How fast is fast enough after a failure | 2 to 5 s after a stop, 10 s if a model fails, 30 s if something must be brought back from a copy | It should be over before the user looks for help | Decided |
+| 375 | What happens after a sudden stop | Lumi checks the whole database before it starts, and writes down how long that took | A damaged database must not be used further | Decided |
+| 376 | Whether Lumi repairs a damaged database by itself | No. It says so and names the command | Going back to a copy loses the changes since then, so the user decides | Decided |
+| 377 | Where daily copies lie | On the same disk, the newest seven | Erasing must reach every copy. The health page asks for an export on another disk | Decided |
+| 378 | How to know that a restored copy is the same | A fingerprint of all content, also inside the export | Counting items would not notice one changed letter | Decided |
+| 379 | What "slower" means | The same requests take 1.5 times as long as in the week before | Smaller differences are not felt | Decided |
+| 380 | How libraries are checked | Against OSV, the open list of known problems, with each push and each week | It covers both languages, and only names of public libraries are sent | Decided |
+| 381 | What the package holds | Server and screens in one file. The libraries are loaded during the installation | They have about 2 GB | Decided |
+| 382 | Container | Not built | It is optional, it could not be tried here, and folders of the computer are hard to reach from inside one | Decided |
+| 383 | How the flows are tested in a browser | Our own small script controls Edge or Chrome | The project adds no library without need | Decided |
+| 384 | Offline queue, second language, desktop window | Not built | They are optional. Reading and drafts already work without a connection | Decided |
+| 385 | Pictures of the design that are not in the project: `ill-blocked`, `ill-empty-notifications`, `ill-not-found` and `ill-success` | The nearest picture we have, such as the one of an empty search, or an icon with words | We had no file for them, and pictures must not be invented | Open until the files are there |
+| 386 | Showing the text of a model. The brief allows `react-markdown` and DOMPurify | Our own small reader of Markdown. It never makes HTML, so there is nothing to clean | One library less, and unsafe content cannot come in at all. Tests try scripts, hidden links and pictures | Decided |
+| 387 | How to prove that Lumi stays quick while three things run | A browser test types and clicks while a reply and two imports are under way, and fails above 200 ms | A number that is measured once is soon wrong | Decided |

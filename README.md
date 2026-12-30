@@ -1,64 +1,82 @@
 # Lumi
 
-A private desktop assistant that runs on your own machine.
+A private assistant for your tasks, notes, calendar and documents. It runs on your own computer, and your data stays
+there. Only what a language model needs for an answer is sent to the provider that you choose.
 
 - `server/`: Python and FastAPI backend
 - `client/`: React and TypeScript frontend
 - `docs/`: project documentation
 
-## Requirements
+<a id="run"></a>
 
-Python 3.15.3, Node 26.15.1, npm 11.21.3 and Git.
+## Start in five minutes
 
-## Set up
+You need Windows, Python 3.15.3 and Node 26.15.1 with npm. Git is needed only if you want to change Lumi.
 
-Run these in PowerShell from the project folder.
-
-```powershell
-cd server
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements-dev.txt
-cd ..\client
-npm.cmd install
-cd ..
-```
-
-Then prepare Lumi. This creates your API token and data folder.
-
-```powershell
-cd server
-.venv\Scripts\python -m app setup
-```
-
-To keep your data somewhere else, add `--data-folder D:\LumiData`.
-
-## Run
-
-Use two terminals.
-
-```powershell
-cd server
-.venv\Scripts\python -m app run
-```
+**1. Prepare it once.** Run this in PowerShell from the project folder. The libraries need some minutes and about 2 GB.
 
 ```powershell
 cd client
-npm.cmd start
+npm.cmd install
+npm.cmd run build
+cd ..\server
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements-dev.txt
 ```
 
-`npm.cmd start` builds the client and runs the finished, fast version. While you change its code, use
-`npm.cmd run dev` instead. It shows each change at once, but loads much more slowly.
-
-Then open Lumi from a third terminal. The browser opens already signed in.
+**2. Start it.** This one command is enough from now on. It makes your access token and your data folder the first time,
+starts Lumi, and opens it in the browser, already signed in. `Ctrl+C` stops it.
 
 ```powershell
-cd server
-.venv\Scripts\python -m app open
+.venv\Scripts\python -m app start
 ```
 
-- App: http://127.0.0.1:5173. To sign in without the command, enter the address `127.0.0.1:8000` and
-  your access token, which is `LUMI_API_TOKEN` in `.env`. Copy only the part after `=`.
-- API documentation: http://127.0.0.1:8000/docs
+**3. Give it a language model.** Open the file `.env` in the folder `.lumi` in your home folder, and put your key behind
+`LLM_API_KEY=`. Without a key, Lumi keeps your data and searches it, but nobody answers.
+[Language models and keys](#language-models-and-keys) has the details.
+
+**4. Try it.** Add a task, and ask "What is due this week?" on the Home screen. Press `?` to see all shortcuts.
+
+If something does not work, see [When something is wrong](#when-something-is-wrong).
+
+### Other ways to start
+
+- **As one file.** `.venv\Scripts\python scripts\build_package.py` makes `dist\lumi_server-1.0.0-py3-none-any.whl`, with
+  the screens inside. On another computer, only Python is needed. The command `lumi` then stands for `python -m app`:
+
+  ```powershell
+  python -m venv lumi
+  lumi\Scripts\python -m pip install lumi_server-1.0.0-py3-none-any.whl
+  lumi\Scripts\lumi start
+  ```
+
+- **While you change the code.** Start `python -m app run` in one terminal and `npm.cmd run dev` in the folder `client` in
+  another. Then `python -m app open` opens http://127.0.0.1:5173, which shows each change at once, but loads slowly.
+  `npm.cmd start` there shows the finished version instead.
+- **Without the link.** Open http://127.0.0.1:8000, and enter the address `127.0.0.1:8000` and your access token, which is
+  `LUMI_API_TOKEN` in `.env`. Copy only the part after `=`.
+- **Another place for your data.** Run `python -m app setup --data-folder D:\LumiData` before the first start.
+
+The documentation of the API is at http://127.0.0.1:8000/docs.
+
+## All commands
+
+Each begins with `.venv\Scripts\python -m app`, in the folder `server`. `--help` explains them.
+
+| Command | What it does |
+|---|---|
+| `start` | Prepares Lumi if needed, starts it and opens it |
+| `setup`, `run`, `open` | The same three steps one by one |
+| `health` | Says in plain words how Lumi is |
+| `backup`, `repair` | Copies the database now, and replaces a damaged one by a good copy |
+| `fingerprint` | Shows a short code for all your data, to compare it with a copy |
+| `restore`, `undo-upgrade` | Brings everything back from an export, or goes back to the previous release |
+| `drill` | Breaks a practice copy on purpose, and measures how Lumi recovers |
+| `check-quality` | Tests if changed instructions make the assistants worse |
+| `activity`, `settings` | Shows what Lumi did, and each setting with its source |
+| `get-model`, `load-samples`, `hooks`, `mcp`, `verify-log` | Explained in the sections below |
+
+## Using Lumi
 
 ### Sample data
 
@@ -321,6 +339,29 @@ more than 2 US dollars in a day.
 - **Erase everything** removes all items, chats, memories, indexes, backups and logs, and then searches for anything left.
   Your own documents and your key stay. It cannot be undone.
 
+### Monitoring
+
+**Cost and runs**
+
+- **Forecast:** what this month will probably cost, as a range. Lumi mixes your past days in 2,000 ways, and 8 of 10
+  results lie in the range. With less than five whole days it shows none, because it would be a guess.
+- **What if my budget were ...?** Move the slider, and see in how many of ten likely outcomes the budget is enough.
+- **Find a run by its id:** the id stands in error messages and in the log. You see the steps, times and costs. What was
+  written is only counted, never shown, so you can show this screen to somebody else.
+
+**Quality and health**
+
+- **Test:** Lumi asks its assistants 30 questions with known answers, in six groups. It does that in a second Lumi with an
+  invented calendar and invented documents, so your data is not touched. You see the price first, and set a limit.
+- **Read the scores as ranges.** The dot is the score, and the bar shows where the true one probably lies.
+- **Compare:** write other instructions for an assistant. Both versions get the same questions. Lumi says "better" or
+  "worse" only if the difference is larger than chance. Otherwise it says that nothing is proven.
+- **The judge:** a language model gives the grades. "Test the judge" compares it with grades that people gave.
+- **Your own assistants:** a model writes test questions for them. Each counts only after you have switched it on.
+- **Crash reports** stay on your computer. You can look at them word for word. They are sent only if you switch that on
+  *and* enter an address in the setting `crash_report_address`. No address comes with Lumi.
+- **Health** says what is good, and what is worth a look.
+
 ### Reminders, imports and jobs
 
 - **Reminders** ring once or again and again. For each one, you choose what happens if Lumi was off at that
@@ -363,6 +404,50 @@ It can hear about `task` or `event`, which means every change, or only about one
 - Lumi never gives the script a key or a token, and never changes files in the script's folder.
 - Scripts can only be added here, not over the API, so that nobody can use the API to start a program.
 
+## When something is wrong
+
+| What you see | What to do |
+|---|---|
+| "Port 8000 cannot be used" | Lumi is running already, or another program uses the port. Run `python -m app open`, or start with `run --set api_port=8010` |
+| "The screens are not built yet" | Run `npm.cmd run build` in the folder `client` |
+| "Backend not reachable" in the browser | Lumi was stopped. Run `python -m app start`. What you typed is still there |
+| The model does not answer | The chat says why. A company key often needs the VPN. `python -m app health` shows how often it fails |
+| "The database is damaged" | Run `python -m app repair`. It explains what it will do. The damaged file is kept |
+| Answers get worse | Run a quality test on the **Monitoring** screen, and look at "Since the test before". Often the provider has changed the model |
+| Lumi feels slower | **Monitoring** compares the speed with last week |
+| An error with a run id | Look it up on the **Monitoring** screen, or run `python -m app activity <run id>` |
+
+### Backups, and moving to a new computer
+
+Lumi copies its database once a day into `backups\`, checks the copy, and keeps the newest seven. They are on the same
+disk. If the disk fails, they are gone too, so take an export now and then:
+
+1. On the **Privacy** screen, choose "Export my data", and keep the file on another disk.
+2. On the new computer, prepare Lumi as above, but do not start it. Run `python -m app setup`, and then
+   `python -m app restore D:\lumi-export.zip`.
+3. It shows the **fingerprint**, a short code for all your data, and says if it is the same as in the export. If one letter
+   in one note were different, the code would be too. The command also names the last change, so you see what is missing
+   since then.
+
+Then put your key into `.env` again. It is never in an export.
+
+### What happens after a failure
+
+`python -m app drill` causes these failures in a practice copy, and checks each promise. Your data is not touched.
+
+| Failure | Promise | At most | Measured |
+|---|---|---|---|
+| Lumi is killed in the middle of saving | Everything that was confirmed is there, and nothing half | 5 s | 0.1 s |
+| The disk is full | The save fails as a whole, and works later | 5 s | under 0.5 s |
+| The database is damaged | It is noticed, and one command brings back the last daily copy | 30 s | under 0.5 s |
+| The settings file is damaged | Lumi goes on with the settings from before | 2 s | under 0.5 s |
+| The index of the documents is lost | It is made anew from your files | 30 s | under 0.5 s |
+| A model is silent | Another one answers | 10 s | 5.8 s, of which 5 s are waiting |
+| No model can be reached | The question is kept, and the chat says why | 10 s | 0.3 s |
+| The computer is lost | An export brings back exactly the same | 30 s | 0.1 s |
+
+The practice copy is small. With much data, reading back takes longer.
+
 ## Settings
 
 Lumi keeps its settings in the `.lumi` folder in your home folder. Set `LUMI_HOME` to use another
@@ -397,6 +482,8 @@ folder.
 | `dry_run` | `false` | `true`, `false` | At once |
 | `approval_minutes` | 1440, which is one day | 1 to 43200 | With the next question |
 | `hide_personal` | `true` | `true`, `false` | With the next question |
+| `share_crash_reports` | `false` | `true`, `false` | At once |
+| `crash_report_address` | Empty | An address that begins with `https://` | At once |
 | `api_port` | 8000 | 1024 to 65535 | After a restart |
 | `data_folder` | `data` in `.lumi` | Any full path | After a restart |
 | `allowed_origins` | `http://127.0.0.1:5173`, `http://localhost:5173` | Addresses on this computer | After a restart |
@@ -450,7 +537,10 @@ can open your files. Give other people their own account.
 | Anything in the trash | 30 days, then it is removed for good |
 | Earlier versions of an item | 1 year after they were replaced. The current version always stays |
 | Several quick saves within five minutes | One day, then only the last of them stays |
+| Daily copies of the database | The newest seven |
 | Backups made before an upgrade | 30 days |
+| Quality tests with their invented answers | Until you delete them |
+| Crash reports | Until you delete them |
 | Activity records, finished jobs, and the text that was sent to and from models | 90 days |
 | What waited for you, alerts, and the words in the audit log | 90 days. The lines themselves stay, so that the log can be checked |
 | The words behind the labels | As long as the chat or the text that was sent |
@@ -468,7 +558,7 @@ Lumi applies these rules when it starts and once a day. You can change the times
 - **Deleting a memory** removes it for good at once. Only the record of what was sent to models can still hold its
   text, for the time in `activity_days`.
 - **Removed for good** means that the item, its history and its text are erased from the database, also from the audit log.
-  Only a backup made before an upgrade can still hold them, until it is removed too. On the **Trash** screen, you can do this
+  Only a backup can still hold them: a daily copy for seven days, and one made before an upgrade for 30. On the **Trash** screen, you can do this
   at once.
 - **Everything at once,** also the backups: choose "Erase everything" on the **Privacy** screen.
 
@@ -557,6 +647,11 @@ Lumi applies these rules when it starts and once a day. You can change the times
 | `GET /api/v1/live?zone=Asia/Kolkata` | Follow the news about jobs and uploads, one JSON object per line | Yes |
 | `GET /api/v1/hooks` | See which scripts hear about changes | Yes |
 | `GET /api/v1/hooks/messages` | See what each script was told, and how it went | Yes |
+| `GET /api/v1/costs?zone=Asia/Kolkata` | See this month's costs by day, and the forecast | Yes |
+| `GET /api/v1/activity` | List what the assistants did. Add `/{id}` to look up any run, without private text | Yes |
+| `GET /api/v1/health-report` | See how Lumi is, and the crash reports. `DELETE /crash-reports` removes them | Yes |
+| `GET`, `POST /api/v1/quality-tests` | See the tests, or start one. `/expected` tells the price, and `/{id}` shows each answer | Yes |
+| `GET`, `POST /api/v1/quality-tests/cases` | See the questions for an own assistant, or let a model write some | Yes |
 | `GET /api/v1/trash` | See the trash and what expires soon | Yes |
 
 **Saving:** each save has a `save_id`, a new UUID. Repeat the same one for a retry, and nothing is saved
@@ -608,7 +703,7 @@ six months after a new one, and each of its answers has a `Sunset` header with t
 
 ## What leaves your computer
 
-Only one thing: when you use a language model, Lumi sends your message to the provider that you chose, together
+One thing: when you use a language model, Lumi sends your message to the provider that you chose, together
 with the chat so far, what Lumi should remember, and what the assistant looked up in your calendar, tasks,
 notes and documents. The assistants for meetings, slides and email send the text that you give them, and passages of your
 documents if you allow it. To learn from a chat, Lumi sends what was written since the last time. **Usage & cost** shows the exact text. If the default model fails, a fallback of another provider gets the
@@ -619,6 +714,9 @@ Names, addresses, numbers, passwords and health words are replaced by labels fir
 
 To choose the right assistant, Lumi sends your message and what each assistant is for. A tool gets only the words of the
 call that you see when it asks. Whether an outside tool sends them further is up to its maker.
+
+**Crash reports** are sent only if you switch that on and enter an address. A **quality test** sends only invented questions and
+data.
 
 With Ollama, everything stays on your computer. Without a key, nothing is sent at all.
 
@@ -658,10 +756,20 @@ cd server
 cd client
 npm.cmd run check
 npm.cmd run build
+npm.cmd run size
+npm.cmd run e2e
 ```
 
-No test needs the internet or an LLM. The first screen loads about 160 KB of compressed code. The limit
-is 350 KB. It appears in under 1 second on a normal laptop. The limit is 2.5 seconds.
+`size` fails if the first screen loads more than 350 KB of compressed code. Now it is about 160 KB. `e2e` goes through the
+main flows in Edge or Chrome, with the real server and a stand-in for the language model. It also looks for accessibility
+problems in the light, dark and high-contrast look. No test needs the internet or an LLM.
+
+GitHub runs all of this with every push, and once a week it looks for known security problems in the libraries. The same
+check is `.venv\Scripts\python scripts\check_libraries.py` in the folder `server`. A tag such as `v1.0.0` makes a release with the
+package.
+
+The first screen appears in under 1 second on a normal laptop. The limit is 2.5 seconds. While a reply and two imports are
+under way, a key or click is answered within 150 ms. The limit is 200 ms, and `e2e` checks it.
 
 ### Keyboard
 
@@ -680,7 +788,10 @@ is 350 KB. It appears in under 1 second on a normal laptop. The limit is 2.5 sec
 
 ### Screen sizes
 
-Every screen adapts to the window, from a phone (320 px) to a large desktop. To try it, open the developer
+Every screen adapts to the window, from a phone (320 px) to a large desktop. Below 1024 px, the menu is behind the button with
+the three lines.
+
+On the **Settings** screen, choose between a light, a dark and a high-contrast look, or follow the computer. To try it, open the developer
 tools with `F12` and press `Ctrl+Shift+M`.
 
 ### Lighthouse
@@ -700,6 +811,7 @@ the page down. The development version always scores low. Measured with Lighthou
 | Approvals, Rules, Audit log, and Privacy | 94 to 100 / 100 | 100 | 100 | 100 |
 | Assistants & tools, and Workflows | 100 / 100 | 100 | 100 | 100 |
 | Workflow builder, and its history | 94 to 98 / 100 | 100 | 100 | 100 |
+| Monitoring, and its quality page | 94 to 99 / 100 | 100 | 100 | 100 |
 | Tasks | 95 to 100 / 100 | 100 | 100 | 100 |
 | Notes, with 10,000 notes | 96 to 100 / 100 | 100 | 100 | 100 |
 | Calendar | 97 to 100 / 99 to 100 | 100 | 100 | 100 |
@@ -716,8 +828,8 @@ For a guided demonstration, follow the steps in the design notes of [M1](docs/m1
 [M2](docs/m2/design.md#demonstration), [M3](docs/m3/design.md#demonstration),
 [M4](docs/m4/design.md#demonstration), [M5](docs/m5/design.md#demonstration),
 [M6](docs/m6/design.md#demonstration), [M7](docs/m7/design.md#demonstration),
-[M8](docs/m8/design.md#demonstration) and [M9](docs/m9/design.md#demonstration). The [security review](docs/m8/security-review.md) says how the local API could be
-attacked, and what we did about it.
+[M8](docs/m8/design.md#demonstration), [M9](docs/m9/design.md#demonstration) and
+[M10](docs/m10/design.md#demonstration). The [security report](docs/m10/security-report.md) lists every finding and what we did about it.
 
 See [docs/development.md](docs/development.md) for the folder structure and Git workflow.
 See [docs/shared-terms.md](docs/shared-terms.md) for what a task, event, note, conversation and message are.

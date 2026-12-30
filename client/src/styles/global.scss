@@ -16,6 +16,35 @@
   color-scheme: dark;
 }
 
+/* For eyes that need strong edges. It builds on the dark look. */
+:root.theme-contrast {
+  --bg-base: #000;
+  --bg-surface: #000;
+  --bg-elevated: #0a0a0a;
+  --bg-sunken: #1c1c1c;
+  --bg-input: #000;
+  --border: #9ab0b3;
+  --border-strong: #fff;
+  --text: #fff;
+  --text-2: #f0f5f5;
+  --text-3: #d5e0e1;
+  --primary: #7ff3e6;
+  --primary-hover: #b4fbf3;
+  --primary-ink: #000;
+  --primary-soft: #0b3b37;
+  --primary-text: #7ff3e6;
+  --p600: #46d8ca;
+  --focus: #ffe04d;
+  --success-soft: #06301b;
+  --success-text: #a5ffcd;
+  --warn-soft: #3d2a00;
+  --warn-text: #ffe39a;
+  --error-soft: #4a0d15;
+  --error-text: #ffc2ca;
+  --info-soft: #0b2d45;
+  --info-text: #c1e4ff;
+}
+
 body {
   margin: 0;
   background: var(--bg-base);
