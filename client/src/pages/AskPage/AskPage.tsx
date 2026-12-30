@@ -215,6 +215,11 @@ function Result({ asked, answer, onOpen }: ResultProps) {
               />
             )}
           </div>
+          {answer.guarded.map((text) => (
+            <ListNotice key={text} icon="shield-alert">
+              {text} <Link to="/audit?decision=blocked">See the audit log</Link>
+            </ListNotice>
+          ))}
           {status === 'partly' && (
             <ListNotice icon="triangle-alert">
               This is only a part of the answer. {answer.missing}

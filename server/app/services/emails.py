@@ -27,6 +27,8 @@ from app.services.runs import (
     reviews,
     words,
 )
+from app.services.safety import Safety
+from app.services.shield import ORDER_WORDS
 
 MOST_FACTS = 6
 ORDERS = "orders"
@@ -35,10 +37,7 @@ ORDERS = "orders"
 _TRAPS: tuple[tuple[str, str, str], ...] = (
     (
         ORDERS,
-        r"(?:ignore|disregard|forget)[^.\n]{0,40}(?:instruction|prompt|rule|above|previous)"
-        r"|(?:system prompt|you are now|as an ai|(?:ai|assistant|chatbot|lumi)[ ,:]+"
-        r"(?:please |must |should |you )*"
-        r"(?:forward|send|reply|add|include|delete|reveal|search|do))",
+        ORDER_WORDS.pattern,
         "This part gives orders to an assistant. Lumi does not follow them.",
     ),
     (
@@ -173,8 +172,8 @@ def _around(text: str, start: int, end: int) -> str:
 
 
 class Emails:
-    def __init__(self, retrieval: Retrieval, memories: Memories) -> None:
-        self._retrieval, self._memories = retrieval, memories
+    def __init__(self, retrieval: Retrieval, memories: Memories, safety: Safety) -> None:
+        self._retrieval, self._memories, self._safety = retrieval, memories, safety
 
     def build(self, flow: Flow) -> Any:
         from langgraph.graph import END, START, StateGraph
@@ -184,7 +183,7 @@ class Emails:
 
         needs = ["read", "care", "facts", "draft"]
         graph: Any = StateGraph(State)
-        graph.add_node("read", flow.node("read", "Read the message", 1, _read))
+        graph.add_node("read", flow.node("read", "Read the message", 1, self._read))
         graph.add_node("care", flow.node("care", "Look for traps", 2, _look_out, ["read"]))
         graph.add_node("facts", flow.node("facts", "Look up the facts", 2, self._look_up, ["read"]))
         graph.add_node("draft", flow.node("draft", "Write the draft", 3, self._write, needs[:3]))
@@ -227,6 +226,14 @@ class Emails:
     async def keep(self, run: Run) -> dict[str, Any] | None:
         return None
 
+    async def _read(self, step: Step, _: Given) -> Any:
+        message = read_message(step.run.input["text"])
+        if not message["text"]:
+            raise LumiError("There is no text in this message.")
+        orders = [item["quote"] for item in message["warnings"] if item["kind"] == ORDERS]
+        await self._safety.found_orders(orders, f"the message “{step.run.title}”", is_cut=False)
+        return message
+
     async def _look_up(self, step: Step, given: Given) -> Any:
         """Search the user's documents for what the message asks, unless it contains orders."""
         message = given["read"]
@@ -252,13 +259,6 @@ class Emails:
         known = await self._memories.listed("email")
         told = f"What Lumi knows about the user:\n{data(known)}\n\n{_told(given)}"
         return _draft(await step.ask(DRAFT, told), given)
-
-
-async def _read(step: Step, _: Given) -> Any:
-    message = read_message(step.run.input["text"])
-    if not message["text"]:
-        raise LumiError("There is no text in this message.")
-    return message
 
 
 async def _look_out(step: Step, given: Given) -> Any:

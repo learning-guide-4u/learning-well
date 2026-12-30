@@ -11,6 +11,7 @@ from app.core.settings import (
     LOCKED_SOURCES,
     MODEL_SETTINGS,
     RESTART_SETTINGS,
+    RULE_SETTINGS,
     Problem,
     Settings,
     SettingsError,
@@ -37,6 +38,7 @@ def list_settings(store: SettingsStore) -> list[SettingItem]:
             waiting_for_restart=name in waiting,
         )
         for name in Settings.model_fields
+        if name not in RULE_SETTINGS
     ]
 
 
@@ -46,6 +48,9 @@ def change_settings(store: SettingsStore, changes: Mapping[str, SettingValue]) -
     if wrong := MODEL_SETTINGS & changes.keys():
         problem = "Change this on the Models screen, where the model is tried first."
         raise SettingsError([Problem(name, problem) for name in sorted(wrong)])
+    if RULE_SETTINGS & changes.keys():
+        problem = "Change the rules on the Rules screen, where each one can be tested."
+        raise SettingsError([Problem("rules", problem)])
 
     def check(new: Settings) -> None:
         # Otherwise Lumi would not start again.

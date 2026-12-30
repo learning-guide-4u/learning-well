@@ -18,6 +18,7 @@ from app.api.requests import RUN_ID_HEADER, RequestMiddleware
 from app.api.v1 import calendar, chat, documents, files, hooks, models, session, system, work
 from app.api.v1 import records as record_routes
 from app.api.v1 import runs as run_routes
+from app.api.v1 import safety as safety_routes
 from app.core.database import Database
 from app.core.providers import KeyRing
 from app.core.sessions import SessionSigner
@@ -29,6 +30,7 @@ from app.repositories.index import Index
 from app.repositories.memories import MemoryStore
 from app.repositories.records import RecordStore
 from app.repositories.runs import RunStore
+from app.repositories.safety import SafetyStore
 from app.repositories.usage import UsageStore
 from app.repositories.work import Job, WorkStore
 from app.services.answers import Answers
@@ -45,14 +47,17 @@ from app.services.hooks import HookRunner
 from app.services.jobs import JobRunner, LiveFeed, Report, Worker
 from app.services.keeping import keep_tidy
 from app.services.knowledge import Knowledge
+from app.services.leaving import Leaving, clear_exports
 from app.services.meaning import Meaning
 from app.services.meetings import Meetings
 from app.services.memories import Memories
 from app.services.quality import Quality
 from app.services.retrieval import Retrieval
 from app.services.runs import Runs
+from app.services.safety import Safety
 from app.services.schedules import write_briefing
 from app.services.settings import follow_settings_file
+from app.services.shield import Privacy
 from app.services.slides import Slides
 from app.services.uploads import UploadService
 
@@ -65,24 +70,35 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     uploads = UploadService(store.current.data_folder, work_store, records, feed)
     usage = UsageStore(database)
     gateway = Gateway(store, keys, usage)
-    file_service = FileService(FolderStore(database), hook_store, store)
+    safety = Safety(SafetyStore(database), records, store, usage, feed)
+    gateway.privacy = Privacy(safety.store, safety.people)
+    gateway.before_call = safety.before_call
+    file_service = FileService(FolderStore(database), hook_store, store, safety)
     document_store, index = DocumentStore(database), Index(store.current.data_folder)
     meaning = Meaning(store.file.parent)
-    knowledge = Knowledge(document_store, index, meaning, file_service, work_store)
-    retrieval, connections = Retrieval(knowledge), Connections(index)
+    knowledge = Knowledge(document_store, index, meaning, file_service, work_store, safety)
+    retrieval, connections = Retrieval(knowledge, safety), Connections(index)
     contradictions = Contradictions(document_store, index, retrieval)
     quality = Quality(document_store, retrieval)
     reading = partial(DocumentTools, retrieval, connections, contradictions)
-    memories = Memories(MemoryStore(database), records, gateway, contradictions, store)
-    replies = ChatService(records, store, Assistants(records, gateway, reading, memories))
+    memories = Memories(MemoryStore(database), records, gateway, contradictions, store, safety)
+    assistants = Assistants(records, gateway, reading, memories, safety)
+    replies = ChatService(records, store, assistants)
     run_store = RunStore(database)
-    meetings = Meetings(run_store, records)
+    meetings = Meetings(run_store, records, safety)
     recipes = {
         "meeting": meetings,
         "slides": Slides(retrieval, store, memories),
-        "email": Emails(retrieval, memories),
+        "email": Emails(retrieval, memories, safety),
     }
-    runs = Runs(run_store, work_store, gateway, feed, recipes)  # type: ignore[arg-type]
+    runs = Runs(run_store, work_store, gateway, feed, recipes, safety)  # type: ignore[arg-type]
+
+    async def names_in_files() -> set[str]:
+        found = await asyncio.to_thread(index.names, await retrieval.choice())
+        return {name for kind, name, _ in found if kind == "person"}
+
+    safety.remember, safety.keep_run = memories.tell, runs.keep_now
+    safety.names_in_files = names_in_files
 
     async def ring(job: Job, _: Report) -> str:
         return ""  # The finished job is the reminder. Each window shows it until it was seen.
@@ -107,21 +123,35 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     knowledge.start_jobs, knowledge.after_run = jobs.look_now, after_indexing
     runs.start_jobs, runs.cancel_job = jobs.look_now, jobs.cancel
 
-    @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        tasks = [
-            asyncio.create_task(follow_settings_file(store)),
-            asyncio.create_task(keep_tidy(records, store, usage)),
-            asyncio.create_task(HookRunner(hook_store, store).run()),
-            asyncio.create_task(jobs.run()),
-            asyncio.create_task(knowledge.watch()),
-            asyncio.create_task(memories.watch()),
-        ]
-        yield
+    tasks: list[asyncio.Task[None]] = []
+
+    def start_all() -> None:
+        """Start what works in the background."""
+        works = (
+            follow_settings_file(store),
+            keep_tidy(records, store, usage, safety.store),
+            HookRunner(hook_store, store).run(),
+            jobs.run(),
+            knowledge.watch(),
+            memories.watch(),
+            safety.watch(),
+        )
+        tasks.extend(asyncio.create_task(work) for work in works)
+
+    async def stop_all() -> None:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, *replies.end_all(), return_exceptions=True)
+        tasks.clear()
         await gateway.saved()
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await asyncio.to_thread(clear_exports, store.current.data_folder)
+        start_all()
+        yield
+        await stop_all()
+        await safety.saved()
         uploads.close()
         knowledge.close()
         await database.close()
@@ -132,7 +162,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     app.state.records = records
     app.state.files = file_service
     app.state.knowledge = knowledge
-    app.state.answers = Answers(retrieval, connections, contradictions, gateway)
+    app.state.answers = Answers(retrieval, connections, contradictions, gateway, safety)
     app.state.contradictions = contradictions
     app.state.quality = quality
     app.state.hooks = hook_store
@@ -144,6 +174,8 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     app.state.meetings = meetings
     app.state.memories = memories
     app.state.gateway = gateway
+    app.state.safety = safety
+    app.state.leaving = Leaving(database, store, index, safety, stop_all, start_all)
     app.state.choices = Choices(gateway, store)
 
     def end_streams() -> None:
@@ -182,7 +214,7 @@ def create_app(store: SettingsStore, api_token: SecretStr, keys: KeyRing) -> Fas
     v1.include_router(session.sign_in_router)
     routers = (
         session, system, record_routes, calendar, files, hooks, chat, models, work, documents,
-        run_routes,
+        run_routes, safety_routes,
     )  # fmt: skip
     for router in (module.router for module in routers):
         v1.include_router(router, dependencies=[Depends(require_session)])

@@ -31,6 +31,7 @@ from app.repositories.runs import Run, RunKind, RunStep, RunStore
 from app.repositories.work import Job, WorkStore
 from app.services.gateway import SHORT_PROBLEMS, AllFailedError, Call, Gateway, ModelFailedError
 from app.services.jobs import LiveFeed, Report
+from app.services.safety import Acting, NotReadyError, Safety
 
 MOST_RUN_TRIES = 3
 MOST_AT_ONCE = 4
@@ -133,8 +134,11 @@ class Flow:
         store: RunStore,
         gateway: Gateway,
         tell: Callable[[], None],
+        safety: Safety,
+        has_orders: bool = False,
     ) -> None:
-        self.run = run
+        self.run, self._safety = run, safety
+        self._acting = Acting(run.kind, str(run.id), asked=run.title, has_orders=has_orders)
         self._saved = {step.key: step for step in steps}
         self._store, self._gateway, self._tell = store, gateway, tell
 
@@ -186,7 +190,8 @@ class Flow:
         tools = Step(self.run, self._gateway)
         with recorder.step("assistant step", run=str(self.run.id), step=key) as seen:
             try:
-                step.output = await work(tools, given)
+                with self._safety.acting(self._acting):
+                    step.output = await work(tools, given)
                 step.status = "done"
             except Exception as error:
                 step.status, step.output = "failed", None
@@ -333,7 +338,9 @@ class Runs:
         gateway: Gateway,
         feed: LiveFeed,
         recipes: Mapping[RunKind, Recipe],
+        safety: Safety,
     ) -> None:
+        self._safety = safety
         self.store, self._work, self._gateway, self._feed = store, work, gateway, feed
         self.recipes = recipes
         self.start_jobs: Callable[[], None] = lambda: None
@@ -404,6 +411,8 @@ class Runs:
     async def keep(self, run_id: UUID) -> Run:
         """Make a replay the main result of its family."""
         run = await self.get(run_id)
+        if run.status in ACTIVE:
+            raise NotReadyError("This run is still under way. Wait until it is finished.")
         if run.status not in ("done", "partly"):
             raise LumiError("Only a run with a result can be kept.")
         await self.store.make_main(run)
@@ -413,6 +422,10 @@ class Runs:
             await self.store.change(run.id, result=result)
         self._tell(run)
         return await self.get(run_id)
+
+    async def keep_now(self, run_id: UUID) -> dict[str, Any] | None:
+        """The user has approved what a run wants to keep."""
+        return (await self.keep(run_id)).result
 
     async def remove(self, run_id: UUID) -> None:
         """Delete a run. With the main one, its replays go too. Tasks that it added stay."""
@@ -467,7 +480,10 @@ class Runs:
         await self.store.change(run.id, status="running", problem="")
         self._tell(run)
         steps = await self.store.steps(run.id)
-        flow = Flow(run, steps, self.store, self._gateway, lambda: self._tell(run))
+        has_orders = await self._safety.store.has_orders(run.id)
+        flow = Flow(
+            run, steps, self.store, self._gateway, lambda: self._tell(run), self._safety, has_orders
+        )
         try:
             limits = {"recursion_limit": 50, "max_concurrency": MOST_AT_ONCE}
             state = await recipe.build(flow).compile().ainvoke({"results": {}}, limits)

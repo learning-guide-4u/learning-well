@@ -13,7 +13,7 @@ from uuid import UUID, uuid7
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.sqlite import insert
 
-from app.core.database import Database
+from app.core.database import Database, to_text
 from app.models.tables import (
     ContradictionRow,
     IndexedFolderRow,
@@ -22,7 +22,6 @@ from app.models.tables import (
     QuestionRow,
 )
 from app.repositories.records import NotFoundError
-from app.repositories.work import to_text
 
 type Finder = Literal["indexing", "answering"]
 type Decision = Literal["open", "settled", "ignored"]

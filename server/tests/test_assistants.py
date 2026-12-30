@@ -17,7 +17,7 @@ from langchain_core.messages import BaseMessage
 from app.core.providers import KeyRing
 from app.core.settings import SettingsStore
 from app.services.assistants import wording
-from tests.conftest import LocalClient, sign_in
+from tests.conftest import LocalClient, approve, sign_in
 from tests.fake_models import FakeModels, ProviderError, Step, use, used
 
 OPUS, SONNET = "anthropic/claude-opus-5-6", "anthropic/claude-sonnet-5-6"
@@ -126,7 +126,8 @@ def test_one_time_of_a_series_is_cancelled(client: TestClient, fakes: FakeModels
     ]
     reply = say(client, "Cancel the stand-up on the 11th", "calendar")
     assert reply["actions"][0]["detail"].startswith("Wed 11 Mar")
-    [found] = reply["actions"]
+    assert reply["actions"][0]["done"] == "Waits for you"  # Taking something away needs a yes.
+    [found] = approve(client)
     event = client.get(f"/api/v1/records/{found['record_id']}").json()["record"]
     assert [(e["day"], e["skipped"]) for e in event["exceptions"]] == [("2026-03-11", True)]
 
@@ -150,7 +151,8 @@ def test_tasks_are_added_finished_and_deleted(client: TestClient, fakes: FakeMod
     assert done["actions"][0]["done"] == "Finished"
     assert records(client, "task")[0]["status"] == "done"
     gone = say(client, "Delete it", "tasks", first["chat"])
-    assert gone["actions"][0]["done"] == "Deleted" and records(client, "task") == []
+    assert gone["actions"][0]["done"] == "Waits for you" and len(records(client, "task")) == 1
+    assert approve(client)[0]["status"] == "done" and records(client, "task") == []
 
 
 def test_each_assistant_has_only_its_tools(client: TestClient, fakes: FakeModels) -> None:
@@ -207,7 +209,8 @@ def test_wishes_are_kept_after_a_restart(
     assert "on Fridays" in prompt(fakes) and "short answers" not in prompt(fakes)
 
     fakes.answers[OPUS] = [[use("forget", memory="m1")], ["Forgotten."]]
-    assert say(client, "Fridays are fine again")["actions"][0]["done"] == "Forgot"
+    say(client, "Fridays are fine again")
+    assert approve(client)[0]["title"] == "Forget “Never schedule anything on Fridays”"
     say(client, "Hello")
     assert "Fridays" not in prompt(fakes)
 
@@ -235,7 +238,10 @@ def test_a_chat_can_keep_its_facts_to_itself(client: TestClient, fakes: FakeMode
     assert "remember" not in fakes.asked[-1][2]
 
 
-def test_the_model_knows_the_time_and_what_was_done(client: TestClient, fakes: FakeModels) -> None:
+def test_the_model_knows_the_time_and_what_was_done(
+    client: TestClient, fakes: FakeModels, store: SettingsStore
+) -> None:
+    store.update({"hide_personal": False})
     fakes.answers[OPUS] = [[use("add_task", title="Call Ana")], ["Added."], ["Yes."]]
     first = say(client, "Add a task to call Ana")
     say(client, "Did you?", chat=first["chat"])
@@ -348,7 +354,10 @@ def test_when_all_models_fail_the_message_can_be_sent_again(
     assert better["cost"]["failed_tries"] == 3
 
 
-def test_going_on_does_not_do_things_twice(client: TestClient, fakes: FakeModels) -> None:
+def test_going_on_does_not_do_things_twice(
+    client: TestClient, fakes: FakeModels, store: SettingsStore
+) -> None:
+    store.update({"hide_personal": False})
     step = use("add_task", title="Call Ana")
     fakes.answers = {
         OPUS: [[step], ["It is ", OSError()]],

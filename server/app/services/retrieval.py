@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 
 from app.repositories.index import Choice, Document, Found, Vectors
 from app.services.knowledge import Knowledge, is_inside
+from app.services.safety import Safety
+from app.services.shield import cut_orders
 
 METHOD = "words + meaning, ranking 1"
 """Give it a new name with each change of the numbers below. The quality screen shows it."""
@@ -58,8 +60,8 @@ class Hit:
 
 
 class Retrieval:
-    def __init__(self, knowledge: Knowledge) -> None:
-        self._knowledge = knowledge
+    def __init__(self, knowledge: Knowledge, safety: Safety | None = None) -> None:
+        self._knowledge, self._safety = knowledge, safety
         self.index = knowledge.index
 
     @property
@@ -67,18 +69,63 @@ class Retrieval:
         return self._knowledge.meaning.is_ready
 
     async def choice(self, kinds: Sequence[str] = (), since: datetime | None = None) -> Choice:
-        """Name the folders that may be searched now. The gate decides, not the index."""
+        """Name what may be searched now. The gate and the rules decide, not the index."""
         gate = await self._knowledge.files.gate()
         folders = await self._knowledge.store.folders()
         allowed = [folder.id for folder in folders if is_inside(gate, str(folder.path))]
-        return Choice(allowed, kinds, int(since.timestamp() * 1e9) if since else 0)
+        closed = list[int]()
+        if self._safety and self._safety.limits_files():
+            documents = await asyncio.to_thread(self.index.documents)
+            verdicts = await self._safety.sort_files([item.path for item in documents])
+            closed = [d.id for d in documents if verdicts[d.path].decision != "allow"]
+        return Choice(allowed, kinds, int(since.timestamp() * 1e9) if since else 0, closed)
 
     async def find(self, question: str, choice: Choice, limit: int = 8) -> list[Hit]:
         """Return the best passages. Files that have changed since are read again first."""
         hits = await self._find(question, choice, limit)
         if hits and await self.refresh([hit.passage for hit in hits]):
             hits = await self._find(question, choice, limit)
-        return hits
+        if self._safety and choice.without:
+            await self._look_at_closed(question, choice)
+        clean = await self.shield([hit.passage for hit in hits])
+        return [replace(hit, passage=new) for hit, new in zip(hits, clean, strict=True)]
+
+    async def _look_at_closed(self, question: str, choice: Choice) -> None:
+        """See if closed files would fit. Only then is the user told or asked about them."""
+        assert self._safety
+        closed = replace(choice, without=(), only=choice.without)
+        words = any_of(content_words(question))
+        ids = await asyncio.to_thread(self.index.by_words, words, closed, FROM_EACH)
+        found = await asyncio.to_thread(self.index.passages, ids)
+        paths = {hit.passage.document.path for hit in rank(question, found, {})}
+        verdicts = await self._safety.sort_files(paths)
+        await self._safety.closed_files(verdicts)
+
+    def closed_now(self) -> str:
+        """Tell an assistant that there is more, but that it may not read it."""
+        closed = self._safety.now.closed if self._safety and self._safety.now else set()
+        if not closed:
+            return ""
+        return (
+            f"{len(closed)} more files may fit, but a rule of the user does not let you read them. "
+            "Tell the user. If the rule asks first, the question is on their screen."
+        )
+
+    async def shield(self, passages: Sequence[Found]) -> list[Found]:
+        """Make passages ready for an assistant: orders in them are cut out, and the user is told.
+
+        If the user reads their own files, nothing is changed.
+        """
+        if self._safety is None or self._safety.now is None:
+            return [*passages]
+        clean = []
+        for found in passages:
+            text, orders = cut_orders(found.text)
+            heading, more = cut_orders(found.heading)
+            await self._safety.found_orders([*orders, *more], found.document.name)
+            clean.append(replace(found, text=text, heading=heading))
+        await self._safety.have_read({found.document.path for found in passages})
+        return clean
 
     async def allowed(self, passages: Sequence[Found]) -> list[Found]:
         """Leave out what does not pass the gate at this moment."""
@@ -87,7 +134,11 @@ class Retrieval:
 
     async def allowed_paths(self, paths: Sequence[str]) -> set[str]:
         gate = await self._knowledge.files.gate()
-        return {path for path in set(paths) if is_inside(gate, path)}
+        there = {path for path in set(paths) if is_inside(gate, path)}
+        if self._safety is None:
+            return there
+        verdicts = await self._safety.sort_files(there)
+        return {path for path in there if verdicts[path].decision == "allow"}
 
     async def refresh(self, passages: Sequence[Found]) -> bool:
         """Read files again that have changed since. Return whether any had."""

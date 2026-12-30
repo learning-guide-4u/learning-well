@@ -1,7 +1,10 @@
-"""Commands: setup, get-model, run, open, settings, activity, load-samples, hooks, undo-upgrade."""
+"""Commands: setup, run, open, get-model, settings, activity, load-samples, hooks, undo-upgrade,
+verify-log and restore.
+"""
 
 import argparse
 import asyncio
+import json
 import logging
 import secrets
 import socket
@@ -42,7 +45,9 @@ from app.core.settings import (
 from app.main import create_app
 from app.repositories.hooks import HookStore
 from app.repositories.records import RecordStore
+from app.repositories.safety import check_file
 from app.services.hooks import add_hook, script_folders
+from app.services.leaving import finish_erasing, restore
 from app.services.meaning import Meaning
 from app.services.sample_data import Report, load_sample_data
 
@@ -94,6 +99,8 @@ def get_model(home: Path) -> None:
 
 def run(home: Path, overrides: dict[str, str]) -> None:
     environment = load_environment(home)
+    if finish_erasing(home):
+        print("Your data was still being erased when Lumi stopped. Now it is gone.")
     store = SettingsStore(home, environment, overrides)
     api_token = load_api_token(environment)
     settings = store.current
@@ -203,6 +210,34 @@ def go_back(home: Path, confirmed: bool) -> None:
     copy = undo_upgrade(settings.data_folder)
     print(f"Done. The backup is {copy}")
     print("Now start the previous release of Lumi. This release would upgrade the database again.")
+
+
+def restore_export(home: Path, file: Path, confirmed: bool) -> None:
+    """Bring back everything from an export."""
+    store = SettingsStore(home, load_environment(home))
+    open_data_folder(store.current.data_folder)
+    if is_answering(store.current.api_port):
+        raise LumiError("Stop Lumi first.")
+    backup = restore(home, store, file, confirmed)
+    print("Everything from the export is back. Start Lumi: python -m app run")
+    if backup:
+        print(f"What was there before is in the backup {backup}")
+
+
+def verify_log(file: Path) -> int:
+    """Check an exported log. Needs neither Lumi's data nor a key."""
+    try:
+        content = json.loads(file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise LumiError(f"{file} cannot be read.") from error
+    result = check_file(content)
+    if result.is_whole:
+        print(f"{result.checked} entries checked. No change found.")
+        print(f"The last seal is {result.seal}")
+        print("Compare it with the one that Lumi shows. If they are equal, nothing is missing.")
+        return 0
+    print(f"Problem found: {result.problem}")
+    return 1
 
 
 def load_samples(home: Path, folder: Path) -> None:
@@ -335,6 +370,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
     back_parser.add_argument("--confirm", action="store_true", help="do it")
     samples_parser = commands.add_parser("load-samples", help="add the sample data")
     samples_parser.add_argument("folder", type=Path, help="the folder with the sample data")
+    verify_parser = commands.add_parser("verify-log", help="check an exported log for changes")
+    verify_parser.add_argument("file", type=Path, help="the file from the Audit log screen")
+    restore_parser = commands.add_parser("restore", help="bring back everything from an export")
+    restore_parser.add_argument("file", type=Path, help="the zip file")
+    restore_parser.add_argument("--confirm", action="store_true", help="replace what is there")
     commands.add_parser("settings", help="show each setting and where it comes from")
     activity_parser = commands.add_parser("activity", help="show what Lumi did")
     activity_parser.add_argument("run_id", nargs="?", help="show the steps of one run")
@@ -370,6 +410,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
             go_back(home, options.confirm)
         elif options.command == "load-samples":
             load_samples(home, options.folder)
+        elif options.command == "verify-log":
+            return verify_log(options.file)
+        elif options.command == "restore":
+            restore_export(home, options.file, options.confirm)
         elif options.command == "hooks":
             manage_hooks(home, options)
         elif options.command == "activity":

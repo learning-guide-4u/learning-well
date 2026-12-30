@@ -3,7 +3,7 @@
 import json
 import os
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from difflib import get_close_matches
 from enum import StrEnum
@@ -15,6 +15,7 @@ from dotenv import dotenv_values
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError, field_validator
 
 from app.core.errors import LumiError
+from app.core.rules import DEFAULT_RULES, Rule, check_rules
 
 ENV_PREFIX = "LUMI_"
 HOME_VARIABLE = "LUMI_HOME"
@@ -26,6 +27,8 @@ RESTART_SETTINGS = frozenset({"api_port", "data_folder", "allowed_origins"})
 
 # A new model is tried before it is used, so only the Models screen changes these.
 MODEL_SETTINGS = frozenset({"default_model", "fallback_models"})
+# A rule is tested before it is saved, so only the Rules screen changes them.
+RULE_SETTINGS = frozenset({"rules"})
 AUTOMATIC = "auto"
 
 type Failure = Literal[
@@ -101,6 +104,14 @@ class Settings(BaseModel):
     """Words that must not be on a slide."""
     brand_most_words: int = Field(default=60, ge=10, le=200)
     """The most words on one slide."""
+    rules: tuple[Rule, ...] = DEFAULT_RULES
+    """What each assistant may do. core/rules.py explains which one wins."""
+    dry_run: bool = False
+    """The assistants only show what they would do."""
+    approval_minutes: int = Field(default=24 * 60, ge=1, le=30 * 24 * 60)
+    """How long a question waits for the user. After that it counts as no."""
+    hide_personal: bool = True
+    """Replace names, addresses and numbers by labels before a model sees them."""
     allowed_origins: tuple[str, ...] = ("http://127.0.0.1:5173", "http://localhost:5173")
 
     @field_validator("log_level", mode="before")
@@ -124,6 +135,12 @@ class Settings(BaseModel):
                 "Use addresses on this computer without a slash at the end, "
                 "such as http://127.0.0.1:5173"
             )
+        return value
+
+    @field_validator("rules")
+    @classmethod
+    def require_different_numbers(cls, value: tuple[Rule, ...]) -> tuple[Rule, ...]:
+        check_rules(value)
         return value
 
     @field_validator("data_folder")
@@ -272,6 +289,15 @@ class SettingsStore:
             saved, sources = self._combine(values)
             if check:
                 check(saved)
+            self._write_file(values)
+            self._signature = self._read_signature()
+            self._apply(values, saved, sources)
+
+    def reset(self, keep: Collection[str]) -> None:
+        """Go back to the defaults, except for the settings in `keep`."""
+        with self._lock:
+            values = {name: value for name, value in self._file_values.items() if name in keep}
+            saved, sources = self._combine(values)
             self._write_file(values)
             self._signature = self._read_signature()
             self._apply(values, saved, sources)

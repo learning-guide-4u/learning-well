@@ -1,17 +1,20 @@
-"""Read calendars that other programs exported as .ics files, and their rules for repeats.
+"""Read calendars that other programs exported as .ics files, and write such files.
 
 The form is described in the public standard RFC 5545. Lumi reads the parts that its own events
 have. Anything else is named in the report. A rule is never simplified without telling the user.
 """
 
 import re
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock_time
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from app.core.records import (
     WEEKDAYS,
+    Event,
     Moment,
     RecordError,
     Repeat,
@@ -330,3 +333,111 @@ def _text(values: dict[str, Line], name: str) -> str:
 def _person(line: Line) -> str:
     address = re.sub(r"^mailto:", "", line.value, flags=re.IGNORECASE)
     return (address or line.settings.get("CN", ""))[:200]
+
+
+def write_file(events: Iterable[Event]) -> str:
+    """Write events as a calendar file, which every calendar program can read."""
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Lumi//Calendar//EN"]
+    for event in events:
+        lines += _written(event)
+    lines.append("END:VCALENDAR")
+    return "".join(f"{_folded(line)}\r\n" for line in lines)
+
+
+def _written(event: Event) -> list[str]:
+    changed = [item for item in event.exceptions if not item.skipped]
+    skipped = [_usual(event, item.day) for item in event.exceptions if item.skipped]
+    texts = {"SUMMARY": event.title, "LOCATION": event.location, "DESCRIPTION": event.notes}
+    lines = [
+        *_begin(event, event.start, event.end, texts),
+        *(f"ATTENDEE:mailto:{_plain_text(name)}" for name in event.attendees),
+        *([f"RRULE:{_rule(event)}"] if event.repeat else []),
+        *(_written_time("EXDATE", time) for time in skipped),
+        "END:VEVENT",
+    ]
+    for item in changed:
+        usual = _usual(event, item.day)
+        start = usual if item.start is None else item.start
+        end = _later(start, _length(event.start, event.end)) if item.end is None else item.end
+        own = {"SUMMARY": item.title, "LOCATION": item.location, "DESCRIPTION": item.notes}
+        merged = {name: texts[name] if text is None else text for name, text in own.items()}
+        lines += [
+            *_begin(event, start, end, merged),
+            _written_time("RECURRENCE-ID", usual),
+            "END:VEVENT",
+        ]
+    return lines
+
+
+def _begin(event: Event, start: Time, end: Time, texts: Mapping[str, str]) -> list[str]:
+    # A file names the day after the last one as the end of whole days.
+    last = end if isinstance(end, Moment) else end + timedelta(days=1)
+    return [
+        "BEGIN:VEVENT",
+        f"UID:{event.id}",
+        f"DTSTAMP:{event.updated_at.astimezone(UTC):%Y%m%dT%H%M%SZ}",
+        _written_time("DTSTART", start),
+        _written_time("DTEND", last),
+        *(f"{name}:{_plain_text(text)}" for name, text in texts.items() if text),
+    ]
+
+
+def _usual(event: Event, day: date) -> Time:
+    """When a series would take place on a day."""
+    if not isinstance(event.start, Moment):
+        return day
+    zone = ZoneInfo(event.start.zone)
+    clock = event.start.at.astimezone(zone).timetz()
+    return Moment(at=datetime.combine(day, clock).astimezone(UTC), zone=event.start.zone)
+
+
+def _later(start: Time, length: timedelta) -> Time:
+    if isinstance(start, Moment):
+        return Moment(at=start.at.astimezone(UTC) + length, zone=start.zone)
+    return start + length
+
+
+def _rule(event: Event) -> str:
+    repeat = event.repeat
+    assert repeat
+    names = {"day": "DAILY", "week": "WEEKLY", "month": "MONTHLY", "year": "YEARLY"}
+    parts = [f"FREQ={names[repeat.every]}", f"INTERVAL={repeat.interval}"]
+    if repeat.weekdays:
+        parts.append("BYDAY=" + ",".join(day[:2].upper() for day in repeat.weekdays))
+    if repeat.week_of_month:
+        weekday = WEEKDAYS[local_day(event.start).weekday()][:2].upper()
+        parts.append(f"BYDAY={repeat.week_of_month}{weekday}")
+    if repeat.every == "week" and repeat.interval > 1:
+        parts.append("WKST=MO")
+    if repeat.count:
+        parts.append(f"COUNT={repeat.count}")
+    if repeat.until and isinstance(event.start, Moment):
+        end = datetime.combine(repeat.until, clock_time.max, ZoneInfo(event.start.zone))
+        parts.append(f"UNTIL={end.astimezone(UTC):%Y%m%dT%H%M%SZ}")
+    elif repeat.until:
+        parts.append(f"UNTIL={repeat.until:%Y%m%d}")
+    return ";".join(parts)
+
+
+def _written_time(name: str, time: Time) -> str:
+    if isinstance(time, Moment):
+        return f"{name};TZID={time.zone}:{time.at.astimezone(ZoneInfo(time.zone)):%Y%m%dT%H%M%S}"
+    return f"{name};VALUE=DATE:{time:%Y%m%d}"
+
+
+def _plain_text(text: str) -> str:
+    text = re.sub(r"([\\;,])", r"\\\1", text)
+    return re.sub(r"\r?\n|\r", r"\\n", text)
+
+
+def _folded(line: str) -> str:
+    """No line of the file may be longer than 75 bytes. The rest goes on after a space."""
+    parts, size = [""], 0
+    for sign in line:
+        length = len(sign.encode())
+        if size + length > 74:
+            parts.append("")
+            size = 0
+        parts[-1] += sign
+        size += length
+    return "\r\n ".join(parts)

@@ -77,6 +77,9 @@ async function renew(session: Session): Promise<void> {
   }
 }
 
+/** Settings that have a screen of their own. */
+const ELSEWHERE = ['paused_jobs', 'default_model', 'fallback_models', 'rules', 'dry_run'];
+
 const RECORDS = '/api/v1/records';
 const CALENDAR = '/api/v1/calendar';
 
@@ -132,6 +135,9 @@ export const lumiApi = createApi({
     'Quality',
     'Runs',
     'Memories',
+    'Safety',
+    'Approvals',
+    'Rules',
   ],
   endpoints: (build) => ({
     /** Cheap and not recorded by the backend, so it can be called often. */
@@ -144,11 +150,8 @@ export const lumiApi = createApi({
     }),
     getSettings: build.query<Setting[], void>({
       query: () => ({ path: '/api/v1/settings' }),
-      // The jobs screen changes the first of these, and the models screen the others.
       transformResponse: (response: SettingsResponse) =>
-        response.settings.filter(
-          ({ name }) => !['paused_jobs', 'default_model', 'fallback_models'].includes(name),
-        ),
+        response.settings.filter(({ name }) => !ELSEWHERE.includes(name)),
       providesTags: ['Settings'],
     }),
     updateSettings: build.mutation<Setting[], SettingsChanges>({

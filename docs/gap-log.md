@@ -253,11 +253,11 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 223 | Where prices come from | From the price pages of Anthropic, OpenAI and Google, and from a public list for the others, on the date that the Models screen shows. The user can correct them | Most providers do not offer prices by program | Decided |
 | 224 | Whether a new price changes old costs | No. The cost is saved with each call | The invoice does not change either | Decided |
 | 225 | What each assistant may do | General only reads. Calendar changes events, Tasks changes tasks, and Personal does both and adds notes. None empties the trash or uses files | Fewer tools mean fewer mistakes | Decided |
-| 226 | Whether an assistant asks before a change | Only if several things fit. Otherwise it goes ahead and shows a card. The version from before is kept, and what was deleted is in the trash. Approvals come in M8 | Asking each time would be tiring | Decided |
+| 226 | Whether an assistant asks before a change | Only if several things fit. Otherwise it goes ahead and shows a card. The version from before is kept, and what was deleted is in the trash. Since M8, the rules decide when it asks | Asking each time would be tiring | Decided |
 | 227 | What Lumi remembers across chats | What the user asks it to, and how they like things. It is a record with history. In a chat with paused learning, nothing is added | Learning by itself came in M7, see 275 | Decided |
 | 228 | What a model gets of a long chat | The latest messages, and a short version of the older ones from about 20,000 tokens on. Wishes to remember are always included | Everything would cost more with every message | Decided |
 | 229 | How long the text of a call is kept | As long as the activity records, 90 days. If its chat is removed for good, it goes at once. The costs stay | The brief asks for a record, but the text is private | Decided |
-| 230 | Whether the monthly budget stops anything | No, it only informs | Limits that stop work belong to M8 | Decided |
+| 230 | Whether the monthly budget stops anything | No, it only informs. Since M8, an alert says so, and a rule can limit each assistant | Work should not stop in the middle because of an estimate | Decided |
 | 231 | What an answer may show | Simple Markdown without HTML and images. A link shows where it leads, and only web addresses work | A model can repeat harmful text from a note, and an image could send data out unseen | Decided |
 | 232 | How to see whether new instructions are better | Each call has a code for its instructions, so costs and answers can be told apart. Judging them comes in M10 | The brief asks for it, but measuring quality is a milestone of its own | Decided |
 | 233 | What the cost shows while a reply is written | Nothing until it is finished | The providers count at the end | Decided |
@@ -318,6 +318,41 @@ Points the brief leaves open or where its parts disagree, with our answer and th
 | 278 | How a memory gets old | If Lumi only noticed it, it loses 10 of 100 points for every 90 days without hearing it again, and is dropped below 20. What the user asked for does not fade. A memory with an end date is dropped after it | The brief asks for old facts to go, but nothing the user wanted may be lost | Decided |
 | 279 | Who decides a conflict | The user: this one, the other one, or both. Until then, the assistants know that it is in doubt. Only if the user says that something has changed, the new fact replaces one that Lumi had noticed | Lumi cannot know which side is right | Decided |
 | 280 | What deleting a memory means | It is removed for good with its history, not put into the trash. Lumi keeps only a mark that nobody can read, so that it does not learn it again from the same words | Omar would rather it had never been kept | Decided |
-| 281 | What still holds a deleted memory | The record of what was sent to models, until the activity time ends, and backups made before an upgrade. Erasing everything at once comes in M8 | The brief gives M8 the complete deletion | Decided |
+| 281 | What still holds a deleted memory | The record of what was sent to models, until the activity time ends, and backups made before an upgrade. “Erase everything” on the Privacy screen removes both | The brief gives M8 the complete deletion | Decided |
 | 282 | How long runs are kept | Until the user deletes them. Their tasks stay | The user may want to compare them later | Decided |
 | 283 | What `undo-upgrade` loses in this step | The runs, the links from promises to tasks, and why Lumi knows something. Tasks stay, and memories that were merged or dropped go to the trash | The older release does not know them, and would use the dropped ones again | Decided |
+
+## M8
+
+| # | Gap | Answer | Why | Status |
+|---|---|---|---|---|
+| 284 | How long a question waits | 24 hours. `approval_minutes` changes it. No answer counts as no | Sofia was away for an hour, but nothing old should happen by surprise | Decided |
+| 285 | Which rule wins if several fit | Blocking always does. Then "only here". Otherwise the more exact rule, and of two equal ones the careful one | The user can loosen one case without opening the rest | Decided |
+| 286 | What happens if no rule fits | Lumi asks | A gap in the rules must not be a yes | Decided |
+| 287 | What is allowed at first | Reading and writing. Deleting, sending and more than 2 US dollars a day for one assistant ask first | Asking for everything would make the user say yes without reading. Writing can be undone | Decided |
+| 288 | Whose actions the rules cover | Those of the assistants. What the user does on a screen is never held back, but opening a file outside the folders is counted | The user does not need a permission of their own | Decided |
+| 289 | What is approved | The exact change that was shown. If the item was changed since, it is not done, and the user is told | What the user has seen must be what happens | Decided |
+| 290 | What happens if Lumi stops right after a yes | The next start finishes it, and it cannot happen twice | The service in the story was restarted | Decided |
+| 291 | What the dry run covers | All assistants, and everything that they change. They still read and still ask a model, so it costs the same | Without reading they could not say what they would do | Decided |
+| 292 | What becomes of the actions of a dry run | They stay in a list. The user can run them for real or discard them | Otherwise the user would have to ask again | Decided |
+| 293 | What can be undone | Everything that an assistant added, changed or deleted, as long as the item is not removed for good. Later changes of the user stay | The brief of the screens names it as optional | Decided |
+| 294 | What to do with orders in a text | The sentence is cut out before a model reads it, shown to the user, and never followed. After that, every change in this chat needs a yes | No list of wordings is complete, so the gate must not depend on it | Decided |
+| 295 | Whether a document may lead to a change | Adding something is allowed. Changing and deleting ask first, once a document was read | A document is not written by the user, and adding can be undone | Decided |
+| 296 | What counts as a private detail | Names, email and postal addresses, phone, card, account and other long numbers, references, passwords and keys, and words about health | Sofia's message has an address, a bank reference and a medical note | Decided |
+| 297 | How long a label is the same | For one chat, or one run of an assistant | The brief asks for a whole conversation. Across chats, a provider could put more together | Decided |
+| 298 | How names are found | By first names, the words around them, and names in the calendar and documents. Not by a model | Asking a model would send the names away first | Decided |
+| 299 | Whether hiding can be switched off | Yes, on the Privacy screen. It is on at first | Some questions need the real words, and it is the user's data | Decided |
+| 300 | Who may see what was hidden | The user. A rule for "show hidden details" can ask first or block it | The design has a state in which it is blocked | Decided |
+| 301 | How the log shows changes | Each line has a seal made from its content and the seal before it. The newest seal is also in a file beside the settings | This finds changed, removed and added lines, and a cut-off end, without a further program | Decided |
+| 302 | What a reviewer can check without Lumi's data | An exported log, with `verify-log`. The last seal must be equal to the one on the screen | The brief names it as optional | Decided |
+| 303 | How the log goes together with removing data | If an item is removed for good, and after `activity_days`, the words of its lines are emptied. The seals stay valid, because they cover a code of the words | The log must be complete, and removed data must be gone | Decided |
+| 304 | What unusual spending is | Three times the average of the last 14 days, from 0.20 US dollars and after three days with costs. Also a month over the budget | Without a lowest amount, one cent would raise an alert | Decided |
+| 305 | What unusual file access is | 100 files or more in a day, and three times as many as ever before. Also 10 tries to leave the allowed folders | One night, something reads far more files than ever | Decided |
+| 306 | What an assistant does at its spending limit | It stops and asks. A yes gives it the same amount once more for this day | A limit that only warns is none | Decided |
+| 307 | What the export holds | Everything, as readable files and as a copy of the database. No keys, and not the user's own documents | Sofia switches to another tool, and other people go on with Lumi | Decided |
+| 308 | What is erased | Database, index, backups, uploads, logs, activity, rules and settings. The key, the token, the port and the data folder stay | Without them, Lumi could not start or be opened any more | Decided |
+| 309 | How erasing is checked | Lumi remembers up to 400 pieces of the data, and searches all its files for them afterwards | A promise is not a check | Decided |
+| 310 | What happens if Lumi stops while erasing | The next start finishes it before anything else | Half erased is not erased | Decided |
+| 311 | What erasing cannot reach | Exports that were downloaded, copies by other programs, what a provider keeps, and old copies inside an SSD | Lumi has no access to them, so the user is told | Decided |
+| 312 | Which word confirms erasing | `ERASE`, in capital letters | The design asks for a typed word. It must not happen by a click | Decided |
+| 313 | What `undo-upgrade` loses in this step | The questions, the log, the labels and the alerts. What the assistants did stays. The new settings in `settings.json` must be taken out by hand | The older release does not know them | Decided |

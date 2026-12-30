@@ -9,16 +9,17 @@ import asyncio
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import PureWindowsPath
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid7
 from zoneinfo import ZoneInfo
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.core.observability import recorder
+from app.core.records import Action
 from app.repositories.documents import Contradiction
 from app.repositories.index import Found
 from app.repositories.records import NotFoundError, Part
@@ -35,6 +36,8 @@ from app.services.retrieval import (
     stem,
     stems,
 )
+from app.services.safety import Acting, Safety
+from app.services.shield import cut_orders
 
 MOST_PASSAGES = 10
 
@@ -88,6 +91,8 @@ class Answer:
     unproven: list[str] = field(default_factory=list)
     """Numbers in the answer that are in none of its sources."""
     problem: str = ""
+    guarded: list[str] = field(default_factory=list)
+    """What the rules or the shield kept away from the model."""
 
 
 class Answers:
@@ -97,11 +102,24 @@ class Answers:
         connections: Connections,
         contradictions: Contradictions,
         gateway: Gateway,
+        safety: Safety,
     ) -> None:
         self._retrieval, self._connections = retrieval, connections
-        self._contradictions, self._gateway = contradictions, gateway
+        self._contradictions, self._gateway, self._safety = contradictions, gateway, safety
 
     async def ask(
+        self, question: str, kinds: Sequence[str], since: datetime | None, zone: str
+    ) -> Answer:
+        guarded = list[str]()
+
+        def show(card: Action) -> None:
+            guarded.append(f"{card.done}: {card.title}. {card.detail}".strip())
+
+        with self._safety.acting(Acting("documents", str(uuid7()), asked=question, act=show)):
+            answer = await self._ask(question, kinds, since, zone)
+        return replace(answer, guarded=guarded)
+
+    async def _ask(
         self, question: str, kinds: Sequence[str], since: datetime | None, zone: str
     ) -> Answer:
         choice = await self._retrieval.choice(kinds, since)
@@ -112,7 +130,9 @@ class Answers:
                 known = {hit.passage.id for hit in hits}
                 texts = {hit.passage.digest for hit in hits}
                 names = {proof.passage.id: proof.people for proof in proofs[:12]}
-                more = await self._retrieval.allowed([proof.passage for proof in proofs[:12]])
+                more = await self._retrieval.shield(
+                    await self._retrieval.allowed([proof.passage for proof in proofs[:12]])
+                )
                 hits += [
                     Hit(passage, 0, {"title": 0}, names[passage.id], None, ("names",))
                     for passage in more
@@ -240,7 +260,7 @@ def _tell(question: str, hits: Sequence[Hit], conflicts: Sequence[Contradiction]
         line = f"Known conflict about {item.topic}: {said}."
         if item.status == "settled" and item.choice is not None:
             line += f" The user has decided that {item.sides[item.choice].name} is right."
-        parts.append(line)
+        parts.append(cut_orders(line)[0])
     parts.append(f"Question: {question}")
     return "\n\n".join(parts)
 

@@ -209,7 +209,10 @@ def test_a_deleted_task_does_not_come_back(client: TestClient, brain: Brain) -> 
     assert len(tasks(client)) == 1
 
 
-def test_promises_are_followed_over_many_meetings(client: TestClient, brain: Brain) -> None:
+def test_promises_are_followed_over_many_meetings(
+    client: TestClient, brain: Brain, store: SettingsStore
+) -> None:
+    store.update({"hide_personal": False})
     meet(client)
     brain.says["actions"] = {
         "actions": [

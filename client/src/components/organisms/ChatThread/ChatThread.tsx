@@ -1,12 +1,15 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/atoms/Button/Button';
+import { useGetApprovalsQuery } from '@/api/safetyApi';
 import errorImage from '@/assets/illustrations/ill-error.svg';
 import { Icon } from '@/components/atoms/Icon/Icon';
-import { Pill } from '@/components/atoms/Pill/Pill';
+import { Pill, type Tone } from '@/components/atoms/Pill/Pill';
 import { SafeMarkdown } from '@/components/molecules/SafeMarkdown/SafeMarkdown';
+import type { OperationStatus } from '@/types/safety';
 import type { Action } from '@/types/work';
 import { classNames } from '@/utils/classNames';
+import { STATUS } from '@/utils/safety';
 import type { ReplyView } from '@/hooks/useReply';
 import styles from './ChatThread.module.scss';
 
@@ -208,6 +211,55 @@ const GONE = ['Deleted', 'Cancelled', 'Forgot'];
 
 /** What an assistant changed, or where it found something. The user can go there and look. */
 function ActionCard({ action }: { action: Action }) {
+  if (action.record_kind === 'approval') return <AskedCard action={action} />;
+  if (action.record_kind === 'blocked') return <GuardCard action={action} isBlocked />;
+  return <DoneCard action={action} />;
+}
+
+/** The answer of the user can come later, so the card asks what became of the question. */
+function AskedCard({ action }: { action: Action }) {
+  const { data } = useGetApprovalsQuery({ id: [action.record_id ?? ''] });
+  return <GuardCard action={action} status={data?.[0]?.status} />;
+}
+
+interface GuardCardProps {
+  action: Action;
+  status?: OperationStatus;
+  isBlocked?: boolean;
+}
+
+/** What an assistant wanted, and why it did not simply happen. */
+function GuardCard({ action: { done, title, detail }, status, isBlocked }: GuardCardProps) {
+  const isOpen = status === 'waiting' || status === 'would';
+  const [tone, label]: [Tone, string] = isBlocked
+    ? ['error', done]
+    : status
+      ? STATUS[status]
+      : ['neutral', done];
+  return (
+    <li className={styles.action}>
+      <span className={styles.tile}>
+        <Icon name={isBlocked ? 'shield-alert' : 'hand'} />
+      </span>
+      <p>
+        <strong>{title}</strong>
+        <span>
+          {detail}
+          {detail && (isOpen || isBlocked) && ' · '}
+          {isOpen && (
+            <Link to="/approvals">{status === 'would' ? 'Run it for real' : 'Decide'}</Link>
+          )}
+          {isBlocked && <Link to="/audit?decision=blocked">See the audit log</Link>}
+        </span>
+      </p>
+      <Pill tone={tone} dot>
+        {label}
+      </Pill>
+    </li>
+  );
+}
+
+function DoneCard({ action }: { action: Action }) {
   const { done, title, detail, record_id: id, record_kind: kind } = action;
   const place = PLACES[kind];
   const canOpen = id && place && !GONE.includes(done) && (kind !== 'event' || action.day);

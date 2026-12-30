@@ -80,6 +80,16 @@ def undo_until(folder: Path, revision: str) -> None:
         undo_upgrade(folder)
 
 
+def approve(client: TestClient) -> list[dict[str, Any]]:
+    """Say yes to everything that waits for the user."""
+    waiting = client.get("/api/v1/approvals").json()["items"]
+    if not waiting:
+        return []
+    body = {"ids": [item["id"] for item in waiting], "decision": "approve"}
+    items: list[dict[str, Any]] = client.post("/api/v1/approvals", json=body).json()["items"]
+    return items
+
+
 def sign_in(app: FastAPI) -> dict[str, str]:
     """Return the header that each request needs."""
     response = LocalClient(app).post("/api/v1/session", json={"api_token": TOKEN})

@@ -59,9 +59,13 @@ class DocumentTools:
         """
         choice = await self._retrieval.choice()
         hits = await self._retrieval.find(question[:500], choice, 6)
+        closed = self._retrieval.closed_now()
         if not hits:
-            return "Nothing in the documents fits. Try other words, or say that it is not there."
+            nothing = "Nothing in the documents fits. Try other words, or say that it is not there."
+            return f"{nothing} {closed}".strip()
         result: dict[str, Any] = {"passages": self._show([hit.passage for hit in hits], question)}
+        if closed:
+            result["closed"] = closed
         conflicts = await self._contradictions.among([hit.passage for hit in hits])
         if conflicts:
             result["the_documents_disagree"] = [
@@ -84,7 +88,8 @@ class DocumentTools:
         around = await asyncio.to_thread(
             self._retrieval.index.of_document, found.document.id, found.number - 3, found.number + 3
         )
-        return self._show(await self._retrieval.allowed(around), question)
+        there = await self._retrieval.shield(await self._retrieval.allowed(around))
+        return self._show(there, question)
 
     async def who_worked_together(self, question: str) -> Any:
         """Find the passages that name people together, or a person with a project.
@@ -97,7 +102,7 @@ class DocumentTools:
         there = await self._retrieval.allowed([proof.passage for proof in proofs])
         if not there:
             return {"found": "Nothing connects these names.", "people_who_are_known": people[:50]}
-        shown = self._show(there[:15], question)
+        shown = self._show(await self._retrieval.shield(there[:15]), question)
         return {"passages": shown, "more_passages": len(there) - len(shown)}
 
     async def list_tables(self) -> Any:
@@ -141,7 +146,8 @@ class DocumentTools:
         fitting = [p for p in passages if not found.name or f"sheet “{found.name}”" in p.place]
         rows = [describe_row(found, row) for row in result.pop("rows_for_source")]
         source = next((p for p in fitting for row in rows if row in p.text), None)
-        if there := await self._retrieval.allowed([source] if source else fitting[:1]):
+        there = await self._retrieval.allowed([source] if source else fitting[:1])
+        if there := await self._retrieval.shield(there):
             result["source"] = self._show(there, rows[0] if rows else column)[0]["source"]
         result["careful"] = [*found.remarks, *result.get("careful", [])]
         return result

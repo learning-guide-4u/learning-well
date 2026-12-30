@@ -116,6 +116,8 @@ export interface Answer {
   /** Numbers in the answer that are in none of its sources. */
   unproven: string[];
   problem: string;
+  /** What was kept away from the model: a closed file, or orders in a document. */
+  guarded: string[];
   files: number;
   unread: number;
 }

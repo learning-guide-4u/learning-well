@@ -1,0 +1,137 @@
+@use '@/styles/screens';
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+
+  p {
+    flex: 1 1 240px;
+    color: var(--text-2);
+  }
+}
+
+.table {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--bg-surface);
+
+  @include screens.table-as-cards;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: 8px 14px;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  thead th {
+    background: var(--bg-sunken);
+    color: var(--text-2);
+    font-size: 12px;
+  }
+
+  tbody tr {
+    border-top: 1px solid var(--border);
+  }
+
+  td:last-child {
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  @include screens.phone {
+    td:last-child {
+      margin-left: auto;
+    }
+  }
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+
+  div {
+    padding: 14px 18px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-2xl);
+    background: var(--bg-surface);
+  }
+
+  dt {
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+  }
+}
+
+.help {
+  color: var(--text-2);
+
+  summary {
+    color: var(--primary-text);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  ol {
+    padding-left: var(--space-5);
+  }
+}
+
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.test {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 10px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-base);
+
+  > div {
+    width: 100%;
+  }
+
+  legend {
+    padding: 0 6px;
+    font-weight: 600;
+  }
+
+  p {
+    color: var(--text-2);
+    font-size: 12.5px;
+  }
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}

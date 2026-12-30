@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { classNames } from '@/utils/classNames';
 import styles from './Pill.module.scss';
 
-export type Tone = 'neutral' | 'success' | 'warning' | 'error';
+export type Tone = 'neutral' | 'success' | 'warning' | 'error' | 'dry';
 
 interface PillProps {
   tone?: Tone;

@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useGetTrashQuery } from '@/api/lumiApi';
+import { useRemoveForGoodMutation } from '@/api/safetyApi';
 import emptyList from '@/assets/illustrations/ill-empty-list.svg';
 import errorImage from '@/assets/illustrations/ill-error.svg';
 import { Button } from '@/components/atoms/Button/Button';
 import { Icon } from '@/components/atoms/Icon/Icon';
+import { Dialog } from '@/components/molecules/Dialog/Dialog';
 import { ListNotice, ListSkeleton, ListState } from '@/components/molecules/ListState/ListState';
 import { Pagination } from '@/components/molecules/Pagination/Pagination';
+import { useToast } from '@/components/organisms/Toaster/Toaster';
 import { useSkeleton } from '@/hooks/useSkeleton';
 import { nameOf, useTrash } from '@/hooks/useRecords';
 import { selectConnectionStatus } from '@/store/connectionSlice';
@@ -14,7 +17,7 @@ import { useAppSelector } from '@/store/store';
 import type { DatedItem } from '@/types/api';
 import { formatDue, wallClock } from '@/utils/dates';
 import { formatTime } from '@/utils/formatTime';
-import { toFailure } from '@/utils/saveWithRetry';
+import { saveWithRetry, toFailure } from '@/utils/saveWithRetry';
 import styles from './TrashPage.module.scss';
 
 const ICONS: Record<string, string> = {
@@ -42,6 +45,7 @@ export default function TrashPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [wantedPage, setPage] = useState(1);
   const [size, setSize] = useState(20);
+  const [toRemove, setToRemove] = useState<DatedItem | 'all' | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
   async function bringBack({ record }: DatedItem) {
@@ -99,6 +103,14 @@ export default function TrashPage() {
           </ListState>
         ) : (
           <>
+            <Button
+              variant="ghost"
+              icon="trash-2"
+              disabled={isOffline}
+              onClick={() => setToRemove('all')}
+            >
+              Empty the trash
+            </Button>
             <ul className={styles.list}>
               {items.slice((page - 1) * size, page * size).map((item) => (
                 <Row
@@ -116,6 +128,13 @@ export default function TrashPage() {
                   >
                     Restore
                   </Button>
+                  <Button
+                    variant="ghost"
+                    icon="trash-2"
+                    aria-label={`Remove ${nameOf(item.record)} for good`}
+                    disabled={isOffline}
+                    onClick={() => setToRemove(item)}
+                  />
                 </Row>
               ))}
             </ul>
@@ -156,7 +175,64 @@ export default function TrashPage() {
           </ul>
         </section>
       )}
+      {toRemove && (
+        <RemoveDialog
+          item={toRemove}
+          count={items.length}
+          onClose={() => setToRemove(null)}
+          onRemoved={() => {
+            setToRemove(null);
+            heading.current?.focus();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+interface RemoveDialogProps {
+  item: DatedItem | 'all';
+  count: number;
+  onClose: () => void;
+  onRemoved: () => void;
+}
+
+/** Asks before something is gone for good. It opens on the safe choice. */
+function RemoveDialog({ item, count, onClose, onRemoved }: RemoveDialogProps) {
+  const [removeForGood, { isLoading }] = useRemoveForGoodMutation();
+  const toast = useToast();
+  const isAll = item === 'all';
+  const what = isAll
+    ? count === 1
+      ? 'the item in the trash'
+      : `all ${count} items in the trash`
+    : `“${nameOf(item.record)}”`;
+
+  async function remove() {
+    const result = await saveWithRetry(() => removeForGood(isAll ? null : item.record.id));
+    if ('failure' in result) {
+      toast({ tone: 'error', text: `Not removed. ${result.failure.title}` });
+      return;
+    }
+    toast({ text: 'Removed for good' });
+    onRemoved();
+  }
+
+  return (
+    <Dialog title={`Remove ${what} for good?`} onClose={onClose}>
+      <p>
+        It also goes from the history, the backups and the words of the audit log. This cannot be
+        undone.
+      </p>
+      <div className={styles.actions}>
+        <Button variant="secondary" data-autofocus onClick={onClose}>
+          Cancel
+        </Button>
+        <Button variant="danger" loading={isLoading} onClick={() => void remove()}>
+          Remove for good
+        </Button>
+      </div>
+    </Dialog>
   );
 }
 

@@ -18,6 +18,10 @@
   section > p {
     color: var(--text-2);
   }
+
+  section > button {
+    justify-self: end;
+  }
 }
 
 .list {
@@ -57,4 +61,11 @@
   margin-left: var(--space-2);
   color: var(--text-2);
   font-size: 12.5px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }

@@ -9,9 +9,8 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import aliased
 
-from app.core.database import Database
+from app.core.database import Database, to_text
 from app.models.tables import ForgottenRow, LearnedChatRow, MemoryUseRow, RecordRow
-from app.repositories.work import to_text
 
 
 @dataclass(frozen=True)

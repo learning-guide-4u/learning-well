@@ -12,12 +12,11 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import Integer, cast, delete, func, select
 from sqlalchemy.dialects.sqlite import insert
 
-from app.core.database import Database
+from app.core.database import Database, to_text
 from app.core.providers import Model, Price
 from app.core.settings import Failure
 from app.models.tables import ModelCallRow, ModelRow, ModelTextRow, RecordRow
 from app.repositories.records import NotFoundError
-from app.repositories.work import to_text
 
 type Purpose = Literal[
     "reply", "shorten", "check", "compare", "documents", "meeting", "slides", "email", "learn"
@@ -79,6 +78,18 @@ class Spent:
     title: str
     """Empty if the chat is gone, or if the answer was not for a chat."""
     calls: list[ModelCall]
+
+
+@dataclass(frozen=True)
+class Sent:
+    """What a model has seen in one call, with labels in place of private details."""
+
+    call: ModelCall
+    chat_id: UUID | None
+    scope: str
+    """Where the labels belong to: the chat, the run or only this call."""
+    question: str
+    everything: list[str]
 
 
 class UsageStore:
@@ -143,6 +154,26 @@ class UsageStore:
         content: dict[str, Any] = json.loads(zlib.decompress(row.content))
         return content
 
+    async def sent(self, offset: int, limit: int) -> tuple[list[Sent], int]:
+        """List what was sent to models and is still kept, the newest first."""
+        joined = select(ModelCallRow, ModelTextRow).join(
+            ModelTextRow, ModelTextRow.call_id == ModelCallRow.id
+        )
+        async with self._database.read() as session:
+            total = await session.scalar(select(func.count(ModelTextRow.call_id)))
+            rows = await session.execute(
+                joined.order_by(ModelCallRow.started_at.desc()).offset(offset).limit(limit)
+            )
+            return [_sent(call, text) for call, text in rows], total or 0
+
+    async def sent_with(self, call_id: UUID) -> Sent:
+        async with self._database.read() as session:
+            call = await session.get(ModelCallRow, str(call_id))
+            text = await session.get(ModelTextRow, str(call_id))
+            if call is None or text is None:
+                raise NotFoundError("The text of this call is not kept any more.")
+            return _sent(call, text)
+
     async def remove_old_texts(self, before: datetime) -> int:
         """Remove what was said in old calls. Their numbers stay, so the costs still add up."""
         old = select(ModelCallRow.id).where(ModelCallRow.started_at < to_text(before))
@@ -197,6 +228,31 @@ class UsageStore:
         async with self._database.read() as session:
             row = (await session.execute(query)).one()
         return Total(*row)
+
+    async def spent_by(self, assistant: str, since: datetime) -> int:
+        """Add up what one assistant has spent since a time."""
+        async with self._database.read() as session:
+            found = await session.scalar(
+                select(func.sum(ModelCallRow.cost)).where(
+                    ModelCallRow.assistant == assistant,
+                    ModelCallRow.started_at >= to_text(since),
+                )
+            )
+        return found or 0
+
+    async def daily(self, since: datetime) -> dict[str, int]:
+        """Add up the costs of each day, on the clock of this computer."""
+        days: dict[str, int] = {}
+        async with self._database.read() as session:
+            rows = await session.execute(
+                select(ModelCallRow.started_at, ModelCallRow.cost).where(
+                    ModelCallRow.started_at >= to_text(since), ModelCallRow.cost > 0
+                )
+            )
+            for started_at, cost in rows:
+                day = datetime.fromisoformat(started_at).astimezone().date().isoformat()
+                days[day] = days.get(day, 0) + cost
+        return days
 
     async def groups(
         self, first: date, zone: str, by: Literal["model", "assistant"]
@@ -263,6 +319,17 @@ class UsageStore:
 
 def _midnight(day: date, zone: str) -> str:
     return to_text(datetime(day.year, day.month, day.day, tzinfo=ZoneInfo(zone)))
+
+
+def _sent(call: ModelCallRow, text: ModelTextRow) -> Sent:
+    messages = json.loads(zlib.decompress(text.content))["sent"]
+    return Sent(
+        _call(call),
+        UUID(text.conversation_id) if text.conversation_id else None,
+        text.conversation_id or call.reply_id or call.request_id,
+        next((m["text"] for m in reversed(messages) if m["from"] == "human"), ""),
+        [message["text"] for message in messages],
+    )
 
 
 def _call(row: ModelCallRow) -> ModelCall:

@@ -8,10 +8,11 @@ Lumi, so versions, undo and the check for clashes work here too.
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
+from types import MappingProxyType
 from typing import Any, Literal
 from uuid import UUID, uuid5, uuid7
 from zoneinfo import ZoneInfo
@@ -39,11 +40,14 @@ from app.core.records import (
     new_record,
 )
 from app.repositories.records import Query, RecordStore, Sort
-from app.services.calendar import Item, Outcome, Scope, change_event, create_event, read_calendar
+from app.repositories.safety import Operation
+from app.services.calendar import Item, Outcome, Scope, read_calendar
 from app.services.chat import LocalHelper, Turn, Update
 from app.services.document_tools import DocumentTools
 from app.services.gateway import Call, Gateway, GatewayError, News
 from app.services.memories import Memories, describe
+from app.services.safety import Acting, HeldError, Safety, as_content
+from app.services.shield import cut_all_orders, cut_orders
 
 WITHOUT_DOCUMENTS = ("calendar", "tasks")
 MOST_STEPS = 12
@@ -51,6 +55,19 @@ MOST_STEPS = 12
 MOST_MESSAGES = 1000
 KEEP_MESSAGES = 2
 LONGEST_NOTE = 4000
+LONG_QUESTION = 600
+"""A message of this length was probably pasted, so somebody else may have written it."""
+FROM = {
+    "read_calendar": "your calendar",
+    "list_tasks": "your tasks",
+    "search": "your notes and chats",
+    "list_tables": "a table",
+    "calculate": "a table",
+    "search_documents": "your documents",
+    "read_around": "your documents",
+    "who_worked_together": "your documents",
+}
+"""The tools that return texts which others can have written, and how to call the source."""
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +82,8 @@ You are Lumi, an assistant that runs on the user's own computer.
 - If several things fit what the user means, name them and ask which one. Never guess before you
   change something. If only one fits, go ahead without asking.
 - The last word counts. If the user changes their mind, do what they want now.
-- Say that something was added, changed or deleted only after a tool has confirmed it.
+- Say that something was added, changed or deleted only after a tool has confirmed it. Some changes
+  wait until the user approves them, and some are blocked by a rule. Then say so.
 - Keep to everything under "What you should remember". If a request goes against it, say so and ask
   before you do it.
 - If the user asks you to remember something, or tells you how they like things, use `remember`.
@@ -156,9 +174,10 @@ class Assistants:
         gateway: Gateway,
         reading: Callable[[], DocumentTools],
         memories: Memories,
+        safety: Safety,
     ) -> None:
         self._records, self._gateway, self._reading = records, gateway, reading
-        self._memories = memories
+        self._memories, self._safety = memories, safety
         self._helper = LocalHelper(records)
 
     async def write(self, turn: Turn) -> AsyncIterator[Update]:
@@ -179,13 +198,21 @@ class Assistants:
         memories = await self._memories.known(assistant)
         await self._memories.store.count_use([memory.id for memory in memories], assistant)
         chat, messages = await self._recent(chat, turn, call)
-        box = Toolbox(self._records, turn, memories, chat, self._reading(), self._memories)
+        acting = Acting(assistant, str(turn.reply.id), chat.id, turn.question, turn.act)
+        acting.has_orders = await self._safety.store.has_orders(chat.id)
+        if len(turn.question) >= LONG_QUESTION and (found := cut_orders(turn.question)[1]):
+            with self._safety.acting(acting):
+                await self._safety.found_orders(found, "your message", is_cut=False)
+        reading = self._reading()
+        box = Toolbox(self._records, turn, memories, chat, reading, self._safety, acting)
         agent: Any = create_agent(
             self._gateway.model(call),
             box.tools(),
-            system_prompt=_system_prompt(turn, memories, chat.summary),
+            system_prompt=_system_prompt(turn, memories, chat.summary, self._safety.is_dry),
         )
-        history = _history(messages)
+        asked = [a.record_id for m in messages for a in m.actions if a.record_kind == "approval"]
+        states = await self._safety.states([i for i in asked if i])
+        history = _history(messages, states)
         if turn.so_far or turn.actions:
             history.append(_go_on(turn))
         written = turn.so_far  # The words of all steps. A new step starts a new paragraph.
@@ -271,15 +298,26 @@ def _size(messages: Sequence[Message]) -> int:
     return sum(len(message.text) // 4 + 4 for message in messages)
 
 
-def _with_actions(message: Message) -> str:
-    done = "; ".join(f"{a.done} “{a.title}” {a.detail}".strip() for a in message.actions)
-    return f"{message.text}\n\n(Done with tools: {done})".strip() if done else message.text
+def _with_actions(message: Message, states: Mapping[UUID, str] = MappingProxyType({})) -> str:
+    """Add what the tools did, and how it is now with changes that had to be approved."""
+    said = message.text
+    did = [a for a in message.actions if a.record_kind not in ("approval", "blocked")]
+    if did:
+        done = "; ".join(f"{a.done} “{a.title}” {a.detail}".strip() for a in did)
+        said += f"\n\n(Done with tools: {done})"
+    for action in message.actions:
+        if action.record_kind == "approval":
+            state = states.get(action.record_id or message.id, "it was not done at that time")
+            said += f"\n\n(“{action.title}”: {state})"
+        elif action.record_kind == "blocked":
+            said += f"\n\n(Blocked: “{action.title}”)"
+    return said.strip()
 
 
-def _history(messages: Sequence[Message]) -> list[BaseMessage]:
+def _history(messages: Sequence[Message], states: Mapping[UUID, str]) -> list[BaseMessage]:
     history: list[BaseMessage] = []
     for message in messages:
-        text = _with_actions(message)
+        text = _with_actions(message, states)
         if message.role is Role.USER:
             history.append(HumanMessage(text))
         elif text and history:  # Some providers want the user to speak first.
@@ -301,7 +339,7 @@ def _go_on(turn: Turn) -> HumanMessage:
     return HumanMessage("\n".join(parts))
 
 
-def _system_prompt(turn: Turn, memories: Sequence[Memory], summary: str) -> str:
+def _system_prompt(turn: Turn, memories: Sequence[Memory], summary: str, is_dry: bool) -> str:
     """What stays the same comes first, so that providers can reuse their work on it."""
     now = datetime.now(UTC).astimezone(ZoneInfo(turn.zone))
     parts = [COMMON, INSTRUCTIONS[turn.assistant]]
@@ -311,6 +349,11 @@ def _system_prompt(turn: Turn, memories: Sequence[Memory], summary: str) -> str:
     parts.append(f"What you should remember:\n{listed or '- Nothing yet.'}")
     if summary:
         parts.append(f"What was said earlier in this chat, in short:\n{summary}")
+    if is_dry:
+        parts.append(
+            "The dry run is on. Your tools for changes only write down what would be done. Say "
+            "what you would do, and never that it is done."
+        )
     parts.append(
         f"It is {now:%A, %Y-%m-%d, %H:%M} for the user, in the time zone {turn.zone}. "
         "Times without a zone are in this zone."
@@ -343,10 +386,11 @@ class Toolbox:
         memories: Sequence[Memory],
         chat: Conversation,
         documents: DocumentTools,
-        kept: Memories,
+        safety: Safety,
+        acting: Acting,
     ) -> None:
         self._records, self._turn, self._chat = records, turn, chat
-        self._kept = kept
+        self._safety, self._acting = safety, acting
         self.documents = documents
         documents.zone = turn.zone
         self._zone = ZoneInfo(turn.zone)
@@ -377,13 +421,20 @@ class Toolbox:
     def _as_tool(self, work: _Work) -> BaseTool:
         async def run(**values: Any) -> str:
             # A change that has begun is finished, also if the user stops the reply meanwhile.
-            task = asyncio.ensure_future(work(**values))
+            with self._safety.acting(self._acting):
+                task = asyncio.ensure_future(work(**values))
             self._running.add(task)
             task.add_done_callback(self._running.discard)
             try:
                 result = await asyncio.shield(task)
+            except HeldError as error:
+                return str(error)
             except (LumiError, ValueError) as error:
                 return f"This did not work: {error}"
+            if source := FROM.get(work.__name__):
+                result, orders = cut_all_orders(result)
+                with self._safety.acting(self._acting):
+                    await self._safety.found_orders(orders, source)
             return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
 
         tool = StructuredTool.from_function(coroutine=work, name=work.__name__)
@@ -406,6 +457,7 @@ class Toolbox:
         """
         if not 0 <= (last_day - first_day).days <= 92:
             raise ValueError("Ask for at most 92 days, with the first day first.")
+        await self._safety.read("calendar", f"Look at {_day(first_day)} to {_day(last_day)}")
         items = await read_calendar(self._records, first_day, last_day, self._turn.zone)
         wanted = [word.casefold() for word in words.split()]
         shown = [
@@ -422,6 +474,7 @@ class Toolbox:
 
         Each task gets a short name such as t1 for the other tools.
         """
+        await self._safety.read("tasks", f"List tasks {words[:100]}".strip())
         query = Query(
             words=words[:100],
             kinds=("task",),
@@ -441,8 +494,16 @@ class Toolbox:
 
         Use few words. Try others if nothing is found.
         """
-        query = Query(words=words[:200], sort=Sort.BEST, limit=6)
-        shown: list[Any] = []
+        kinds, shown = list[str](), list[Any]()
+        for area, kind in (("notes", "note"), ("tasks", "task"), ("chats", "message")):
+            try:
+                await self._safety.read(area, f"Search for “{words[:200]}”")
+                kinds.append(kind)
+            except HeldError as error:
+                shown.append({"closed": str(error)})
+        if not kinds:
+            return shown
+        query = Query(words=words[:200], kinds=tuple(kinds), sort=Sort.BEST, limit=6)
         for item in (await self._records.find(query)).items:
             record = item.record
             if isinstance(record, Task):
@@ -480,9 +541,11 @@ class Toolbox:
         event = new_record("event", {**values, "notes": notes, "repeat": rule})
         assert isinstance(event, Event)
         save_id = self._save_id("add_event", title, start, end, location, repeat)
-        outcome = await create_event(self._records, event, str(save_id), False, Role.ASSISTANT)
+        content = as_content("create", "write", "calendar", record=event)
+        when = self._when(begins, ends)
+        outcome: Outcome = await self._do(save_id, f"Add the event “{title}”", when, content)
         assert outcome.event
-        self._show("Added", outcome.event, self._when(begins, ends), at=begins)
+        self._show("Added", outcome.event, when, at=begins)
         return self._confirm(outcome, "added")
 
     async def change_event(
@@ -510,15 +573,15 @@ class Toolbox:
             changes["end"] = self._read_time(end) if end else _keep_length(begins, ends, new)
         if not changes:
             raise ValueError("Say what should change.")
-        outcome = await self._change(old, day, which, "change", changes)
+        name, detail, at = _text(item, "title"), ", ".join(sorted(changes)), begins
+        if "start" in changes:
+            at = changes["start"]
+            detail = f"{self._when(begins, ends)} → {self._when(at, changes['end'])}"
+        done = "Move" if "start" in changes else "Change"
+        outcome = await self._change(f"{done} “{name}”", detail, old, day, which, "change", changes)
         saved = outcome.new_event or outcome.event
         assert saved
-        if "start" in changes:
-            new = changes["start"]
-            detail = f"{self._when(begins, ends)} → {self._when(new, changes['end'])}"
-            self._show("Moved", saved, detail, _text(item, "title"), at=new)
-        else:
-            self._show("Changed", saved, ", ".join(sorted(changes)), at=begins)
+        self._show(f"{done}d", saved, detail, name if "start" in changes else "", at=at)
         return self._confirm(outcome, "changed")
 
     async def cancel_event(
@@ -530,9 +593,10 @@ class Toolbox:
         """
         _, old, day, item = await self._find_event(event)
         when = self._when(item.occurrence.start, item.occurrence.end)
-        outcome = await self._change(old, day, which, "delete", {})
+        name = _text(item, "title")
+        outcome = await self._change(f"Cancel “{name}”", when, old, day, which, "delete", {})
         gone = "It is in the trash." if outcome.event is None else "The other times stay."
-        self._show("Cancelled", old, when, _text(item, "title"))
+        self._show("Cancelled", old, when, name)
         return f"Cancelled. {gone}"
 
     # Tasks
@@ -549,9 +613,11 @@ class Toolbox:
         when = self._read_time(due) if due else None
         task = new_record("task", {**values, "due": when})
         save_id = self._save_id("add_task", title, due, priority, notes)
-        saved = await self._records.create(task, Role.ASSISTANT, str(save_id))
+        detail = f"Due {self._when(when)}" if when else ""
+        content = as_content("create", "write", "tasks", record=task)
+        saved = await self._do(save_id, f"Add the task “{title}”", detail, content)
         assert isinstance(saved, Task)
-        self._show("Added", saved, f"Due {self._when(when)}" if when else "")
+        self._show("Added", saved, detail)
         return {"added": self._describe_task(saved)}
 
     async def change_task(
@@ -580,22 +646,27 @@ class Toolbox:
         if not changes:
             raise ValueError("Say what should change.")
         save_id = self._save_id("change_task", str(old.id), str(old.version), str(changes))
-        saved = await self._records.update(
-            old.id, old.version, changes, Role.ASSISTANT, str(save_id)
+        new_due = changes.get("due")
+        detail = f"Due {self._when(new_due)}" if new_due else ", ".join(sorted(changes))
+        is_finished = status == "done" and old.status is not TaskStatus.DONE
+        what = f"{'Finish' if is_finished else 'Change'} the task “{old.title}”"
+        content = as_content(
+            "update", "write", "tasks", id=old.id, version=old.version, changes=changes
         )
+        saved = await self._do(save_id, what, detail, content, old.id)
         assert isinstance(saved, Task)
-        if status == "done" and old.status is not TaskStatus.DONE:
+        if is_finished:
             self._show("Finished", saved)
         else:
-            new_due = changes.get("due")
-            detail = f"Due {self._when(new_due)}" if new_due else ", ".join(sorted(changes))
             self._show("Changed", saved, detail)
         return {"changed": self._describe_task(saved)}
 
     async def delete_task(self, task: str) -> str:
         """Move a task to the trash. task is its short name. To finish a task, use change_task."""
         old = self._find(task, Task)
-        await self._records.delete(old.id)
+        what = f"Delete the task “{old.title}”"
+        content = as_content("delete", "delete", "tasks", id=old.id, version=old.version)
+        await self._do(self._save_id("delete_task", str(old.id)), what, "", content, old.id)
         self._show("Deleted", old, "It is in the trash")
         return "Deleted. The user can bring it back from the trash."
 
@@ -605,7 +676,8 @@ class Toolbox:
         """Save a new note. text may use Markdown."""
         note = new_record("note", {"title": title, "text": text})
         save_id = self._save_id("add_note", title, text)
-        saved = await self._records.create(note, Role.ASSISTANT, str(save_id))
+        content = as_content("create", "write", "notes", record=note)
+        saved = await self._do(save_id, f"Add the note “{title}”", text[:200], content)
         self._show("Added", saved)
         return "The note is saved."
 
@@ -616,10 +688,12 @@ class Toolbox:
         on Fridays". Set only_for_this_assistant for a style that only you should use.
         """
         whom = self._turn.assistant if only_for_this_assistant else ""
-        save_id = str(self._save_id("remember", text, whom))
-        saved, is_new = await self._kept.tell(
-            text, whom, self._chat.id, self._turn.question, save_id
-        )
+        save_id = self._save_id("remember", text, whom)
+        content = as_content(
+            "remember", "write", "memories",
+            text=text, whom=whom, chat=self._chat.id, proof=self._turn.question[:1000],
+        )  # fmt: skip
+        saved, is_new = await self._do(save_id, f"Remember “{text}”", "", content)
         self._name("m", _Seen(saved))
         self._show("Remembered", saved)
         if saved.state == "conflict":
@@ -629,11 +703,24 @@ class Toolbox:
     async def forget(self, memory: str) -> str:
         """Forget something that you remember. memory is its short name, such as m1."""
         old = self._find(memory, Memory)
-        await self._records.delete(old.id)
+        content = as_content("delete", "delete", "memories", id=old.id)
+        save_id = self._save_id("forget", str(old.id))
+        await self._do(save_id, f"Forget “{old.text}”", "", content, old.id)
         self._show("Forgot", old)
         return "Forgotten."
 
     # Helpers
+
+    async def _do(
+        self, save_id: UUID, title: str, detail: str, content: dict[str, Any],
+        record_id: UUID | None = None,
+    ) -> Any:  # fmt: skip
+        """Every change goes through the gate. It does it, asks the user first, or refuses."""
+        operation = Operation(
+            save_id, self._turn.assistant, title[:300], content, str(self._turn.reply.id),
+            detail=detail[:500], record_id=record_id,
+        )  # fmt: skip
+        return await self._safety.carry_out(operation)
 
     def _show(
         self,
@@ -690,6 +777,8 @@ class Toolbox:
 
     async def _change(
         self,
+        title: str,
+        detail: str,
         event: Event,
         day: date,
         which: Scope,
@@ -698,18 +787,14 @@ class Toolbox:
     ) -> Outcome:
         values = {name: str(value) for name, value in changes.items()}
         save_id = self._save_id(action, str(event.id), str(event.version), str(day), str(values))
-        return await change_event(
-            self._records,
-            event.id,
-            event.version,
-            day,
-            which if event.repeat else "all",
-            action,
-            changes,
-            save_id,
-            False,
-            Role.ASSISTANT,
-        )
+        scope = which if event.repeat else "all"
+        content = as_content(
+            "event", "write" if action == "change" else "delete", "calendar",
+            id=event.id, version=event.version, day=day, scope=scope, action=action,
+            changes=changes,
+        )  # fmt: skip
+        outcome: Outcome = await self._do(save_id, title, detail, content, event.id)
+        return outcome
 
     def _read_time(self, text: str) -> Moment | date:
         """Read a day, or a time on the user's clock."""

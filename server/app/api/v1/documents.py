@@ -107,6 +107,7 @@ async def ask(body: AskRequest, answers: DocumentAnswers, documents: Documents) 
         contradictions=[_contradiction(item) for item in answer.contradictions],
         unproven=answer.unproven,
         problem=answer.problem,
+        guarded=answer.guarded,
         files=sum(folder.files for folder in folders),
         unread=sum(folder.failed for folder in folders),
     )

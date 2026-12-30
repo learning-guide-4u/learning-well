@@ -24,6 +24,7 @@ from app.repositories.folders import AllowedFolder, FolderStore
 from app.repositories.hooks import HookStore
 from app.repositories.records import NotFoundError
 from app.services.hooks import script_folders
+from app.services.safety import Safety
 
 MOST_ENTRIES = 2000
 MOST_BYTES = 1_000_000
@@ -68,7 +69,14 @@ class TextFile:
 
 
 class FileService:
-    def __init__(self, folders: FolderStore, hooks: HookStore, settings: SettingsStore) -> None:
+    def __init__(
+        self,
+        folders: FolderStore,
+        hooks: HookStore,
+        settings: SettingsStore,
+        safety: Safety | None = None,
+    ) -> None:
+        self._safety = safety
         self._folders = folders
         self._hooks = hooks
         self._settings = settings
@@ -140,7 +148,12 @@ class FileService:
                 raise FileError("This could not be read or saved.") from None
 
         with recorder.step("use a file", to_write=to_write):
-            return await asyncio.to_thread(run)
+            try:
+                return await asyncio.to_thread(run)
+            except OutsideError:
+                if self._safety:
+                    await self._safety.note_files("files", blocked=1, place=path[:300])
+                raise
 
 
 def _list(boundary: Boundary, place: Place) -> Listing:

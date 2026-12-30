@@ -212,6 +212,43 @@ the reason, your own words, and how sure Lumi is.
   it was not sure of. If two facts, or a fact and a document, do not fit together, you decide.
 - **Forgetting:** a deleted memory is gone for good. Lumi does not learn it again from the same words.
 
+### Rules, approvals and dry run
+
+You decide what the assistants may do. At first, they may read and write, and ask before they delete something or spend
+more than 2 US dollars in a day.
+
+- **Approvals** shows what waits for you. "Preview as a dry run" shows what would change. The question stays there after a
+  restart, and no answer within 24 hours means no.
+- **Undo** takes back what an assistant did. It is on the card in the chat and on the **Approvals** screen.
+- **Dry run:** switch it on there, and the assistants only show what they would do. Then run it for real, or discard it.
+- **Rules** says who may do what, where, and for how much money. For example, let the Documents assistant read "only
+  here", in the folder of your accountant. You can test a rule before you save it.
+- **Orders in a text:** if a document, note or message tells the assistant what to do, Lumi cuts that out and shows it to you.
+  After that, it asks before every change in this chat.
+- **Audit log** lists what the assistants did and why it was allowed. "Verify log" finds out if anybody has changed it. A
+  reviewer can check an exported log without your data:
+
+  ```powershell
+  .venv\Scripts\python -m app verify-log D:\audit-log.json
+  ```
+
+### Privacy, export and erasing
+
+- **Private details:** before a model reads your text, Lumi replaces names, addresses, numbers, passwords and health words by
+  labels such as `[PERSON_1]`. In the answer, you see the real words again. The **Privacy** screen shows what was sent.
+  Lumi does not recognise every name, so look there now and then.
+- **Alerts** tell you about unusual costs, and about far more files than usual.
+- **Export my data** saves everything as one zip file that you can read without Lumi. It is not locked, so keep it in a safe
+  place. To go on with it in another Lumi, stop that one and run:
+
+  ```powershell
+  .venv\Scripts\python -m app restore D:\lumi-export.zip
+  ```
+
+  It explains what would be replaced. Add `--confirm` to do it. What was there before goes into a backup.
+- **Erase everything** removes all items, chats, memories, indexes, backups and logs, and then searches for anything left.
+  Your own documents and your key stay. It cannot be undone.
+
 ### Reminders, imports and jobs
 
 - **Reminders** ring once or again and again. For each one, you choose what happens if Lumi was off at that
@@ -285,6 +322,9 @@ folder.
 | `brand_font` | `sans` | `sans`, `serif`, `mono` | With the next presentation |
 | `brand_avoid` | None | Words that must not be on a slide, separated by commas | With the next presentation |
 | `brand_most_words` | 60 | 10 to 200 words on one slide | With the next presentation |
+| `dry_run` | `false` | `true`, `false` | At once |
+| `approval_minutes` | 1440, which is one day | 1 to 43200 | With the next question |
+| `hide_personal` | `true` | `true`, `false` | With the next question |
 | `api_port` | 8000 | 1024 to 65535 | After a restart |
 | `data_folder` | `data` in `.lumi` | Any full path | After a restart |
 | `allowed_origins` | `http://127.0.0.1:5173`, `http://localhost:5173` | Addresses on this computer | After a restart |
@@ -300,7 +340,8 @@ If a setting has several values, the first of these wins:
 4. Default
 
 `paused_jobs` is a setting too, but the button on the **Jobs** screen changes it. In the same way, the
-**Models** screen changes `default_model` and `fallback_models`, after it has tried them.
+**Models** screen changes `default_model` and `fallback_models`, after it has tried them, and the **Rules** screen changes
+`rules`.
 
 You can also change settings through the API or by editing the file. Lumi checks the file every second.
 If an edit is wrong, Lumi keeps the last good values and explains the problem.
@@ -338,6 +379,8 @@ can open your files. Give other people their own account.
 | Several quick saves within five minutes | One day, then only the last of them stays |
 | Backups made before an upgrade | 30 days |
 | Activity records, finished jobs, and the text that was sent to and from models | 90 days |
+| What waited for you, alerts, and the words in the audit log | 90 days. The lines themselves stay, so that the log can be checked |
+| The words behind the labels | As long as the chat or the text that was sent |
 | What each call to a model cost | Always |
 | Uploads that were not finished | 7 days |
 
@@ -351,8 +394,10 @@ Lumi applies these rules when it starts and once a day. You can change the times
   removed for good, so is the text that was sent to models for it.
 - **Deleting a memory** removes it for good at once. Only the record of what was sent to models can still hold its
   text, for the time in `activity_days`.
-- **Removed for good** means that the item, its history and its text are erased from the database.
-  Only a backup made before an upgrade can still hold them, until it is removed too.
+- **Removed for good** means that the item, its history and its text are erased from the database, also from the audit log.
+  Only a backup made before an upgrade can still hold them, until it is removed too. On the **Trash** screen, you can do this
+  at once.
+- **Everything at once,** also the backups: choose "Erase everything" on the **Privacy** screen.
 
 ## API
 
@@ -407,6 +452,16 @@ Lumi applies these rules when it starts and once a day. You can change the times
 | `GET`, `PATCH`, `DELETE /api/v1/memories/{id}` | See why Lumi knows something, correct it, or have it forgotten | Yes |
 | `POST /api/v1/memories/{id}/decide` | Decide a conflict, or use a merged or dropped memory again | Yes |
 | `POST /api/v1/memories/clean` | Tidy up now | Yes |
+| `GET /api/v1/approvals` | See what waits, and what was done. Add `/{id}/preview` to see what would change | Yes |
+| `POST /api/v1/approvals` | Say yes or no to one or several. With `/{id}/undo`, take one back | Yes |
+| `GET`, `PUT /api/v1/rules` | See or save the rules. `/check` looks at a place, and `/test` tries the rules | Yes |
+| `GET /api/v1/audit` | See the audit log. Also `/verify` and `/export` | Yes |
+| `GET /api/v1/privacy/sent` | See what models saw. With `/{id}/reveal`, see what was hidden | Yes |
+| `GET /api/v1/alerts` | See what was unusual. With `/{id}/seen`, mark it as seen | Yes |
+| `GET /api/v1/safety` | Count what waits, and see if the dry run is on | Yes |
+| `GET /api/v1/export` | Get everything as a zip file | Yes |
+| `GET`, `POST /api/v1/erase` | Count what would go, or erase everything: `{ "word": "ERASE" }` | Yes |
+| `DELETE /api/v1/trash` | Remove everything in the trash for good. With `/{id}`, only one item | Yes |
 | `GET /api/v1/jobs` | See the jobs, their progress and their problems | Yes |
 | `POST /api/v1/jobs/{id}/cancel` | Cancel a job. Also `/retry`, and `/seen` for a reminder that rang | Yes |
 | `PUT /api/v1/jobs/paused` | Pause the start of new jobs | Yes |
@@ -462,6 +517,7 @@ six months after a new one, and each of its answers has a `Sunset` header with t
   at once.
 - Text that you typed but did not save stays in the same browser tab until you save it, choose Cancel or
   close the tab.
+- The browser keeps no copy of what Lumi answers, and no other website can show Lumi in a hidden frame.
 - The app talks only to Lumi on this computer. The page tells the browser to block everything else,
   and the tests fail if the app calls any other address.
 
@@ -472,6 +528,9 @@ with the chat so far, what Lumi should remember, and what the assistant looked u
 notes and documents. The assistants for meetings, slides and email send the text that you give them, and passages of your
 documents if you allow it. To learn from a chat, Lumi sends what was written since the last time. **Usage & cost** shows the exact text. If the default model fails, a fallback of another provider gets the
 same. To prevent that, set the fallback order on the **Models** screen, or add only one key.
+
+Names, addresses, numbers, passwords and health words are replaced by labels first, unless you switch this off on the
+**Privacy** screen. What Lumi does not recognise is sent as it is.
 
 With Ollama, everything stays on your computer. Without a key, nothing is sent at all.
 
@@ -546,6 +605,7 @@ the page down. The development version always scores low. Measured with Lighthou
 | Jobs and Reminders | 100 / 100 | 100 | 100 | 100 |
 | Meeting notes | 89 / 100 | 100 | 100 | 100 |
 | Slides & email, Runs, and Memory | 95 to 99 / 100 | 100 | 100 | 100 |
+| Approvals, Rules, Audit log, and Privacy | 94 to 100 / 100 | 100 | 100 | 100 |
 | Tasks | 95 to 100 / 100 | 100 | 100 | 100 |
 | Notes, with 10,000 notes | 96 to 100 / 100 | 100 | 100 | 100 |
 | Calendar | 97 to 100 / 99 to 100 | 100 | 100 | 100 |
@@ -561,7 +621,9 @@ accessibility and best practices.
 For a guided demonstration, follow the steps in the design notes of [M1](docs/m1/design.md#demonstration),
 [M2](docs/m2/design.md#demonstration), [M3](docs/m3/design.md#demonstration),
 [M4](docs/m4/design.md#demonstration), [M5](docs/m5/design.md#demonstration),
-[M6](docs/m6/design.md#demonstration) and [M7](docs/m7/design.md#demonstration).
+[M6](docs/m6/design.md#demonstration), [M7](docs/m7/design.md#demonstration) and
+[M8](docs/m8/design.md#demonstration). The [security review](docs/m8/security-review.md) says how the local API could be
+attacked, and what we did about it.
 
 See [docs/development.md](docs/development.md) for the folder structure and Git workflow.
 See [docs/shared-terms.md](docs/shared-terms.md) for what a task, event, note, conversation and message are.

@@ -144,6 +144,8 @@ class AnswerResponse(BaseModel):
     """Numbers in the answer that are in none of its sources."""
     problem: str
     """Why no model has written an answer."""
+    guarded: list[str]
+    """What was kept away from the model: a closed file, or orders in a document."""
     files: int
     unread: int
     """How many files were searched, and how many could not be read."""

@@ -5,7 +5,7 @@ import styles from './Banner.module.scss';
 
 export interface Problem {
   id: string;
-  tone: 'warning' | 'error';
+  tone: 'warning' | 'error' | 'dry';
   icon: string;
   title: string;
   message: string;

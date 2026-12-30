@@ -15,7 +15,6 @@ from fastapi.testclient import TestClient
 from app.core.database import DATABASE_NAME, upgrade_database
 from app.core.records import Memory, Role, new_record
 from app.core.settings import SettingsStore
-from app.services import memories as memory_service
 from app.services.memories import Memories, differs, says_same, strength
 from tests.conftest import undo_until
 from tests.fake_models import use
@@ -29,8 +28,12 @@ from tests.test_runs import brain as brain
 
 @pytest.fixture(autouse=True)
 def no_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Lumi tidies up each minute. Here, only the tests say when."""
-    monkeypatch.setattr(memory_service, "LOOK_EVERY_SECONDS", 1000)
+    """Lumi tidies up at its start and each minute. Here, only the tests say when."""
+
+    async def wait(_: Memories) -> None:
+        return
+
+    monkeypatch.setattr(Memories, "watch", wait)
 
 
 @pytest.fixture

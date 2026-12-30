@@ -11,6 +11,7 @@ from app.core.database import remove_old_backups
 from app.core.observability import recorder, remove_old_activity
 from app.core.settings import Settings, SettingsStore
 from app.repositories.records import DatedRecord, RecordStore
+from app.repositories.safety import SafetyStore
 from app.repositories.usage import UsageStore
 
 EVERY_SECONDS = 24 * 60 * 60
@@ -22,11 +23,13 @@ WARN_BEFORE = timedelta(days=30)
 logger = logging.getLogger(__name__)
 
 
-async def keep_tidy(store: RecordStore, settings: SettingsStore, usage: UsageStore) -> None:
+async def keep_tidy(
+    store: RecordStore, settings: SettingsStore, usage: UsageStore, safety: SafetyStore
+) -> None:
     """Apply the rules when Lumi starts, and then once a day."""
     while True:
         try:
-            await apply_rules(store, settings, datetime.now(UTC), usage)
+            await apply_rules(store, settings, datetime.now(UTC), usage, safety)
         except Exception:
             # Tidying up can wait. The user's work goes on.
             logger.exception("The rules for old data could not be applied. Lumi tries again later")
@@ -39,7 +42,11 @@ async def expiring_soon(store: RecordStore, settings: Settings, now: datetime) -
 
 
 async def apply_rules(
-    store: RecordStore, settings: SettingsStore, now: datetime, usage: UsageStore | None = None
+    store: RecordStore,
+    settings: SettingsStore,
+    now: datetime,
+    usage: UsageStore | None = None,
+    safety: SafetyStore | None = None,
 ) -> None:
     values = settings.current
     old = now - timedelta(days=values.old_item_days)
@@ -53,4 +60,6 @@ async def apply_rules(
         run.add(removed_backups=remove_old_backups(values.data_folder, trash))
         if usage:
             run.add(removed_call_texts=await usage.remove_old_texts(activity))
+        if safety:
+            await safety.forget_old(activity)
         run.add(removed_activity_days=remove_old_activity(values.data_folder, activity))

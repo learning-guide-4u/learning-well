@@ -4,6 +4,7 @@ Each save makes a new version and keeps the old ones. A caller names the version
 that a change made by someone else in the meantime is noticed and never overwritten.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
@@ -32,7 +33,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.core.database import Database
+from app.core.database import Database, forget_in_backups
 from app.core.errors import LumiError
 from app.core.observability import recorder
 from app.core.records import (
@@ -51,6 +52,7 @@ from app.core.records import (
 from app.core.repeats import orphans
 from app.models.tables import RecordRow, VersionRow
 from app.repositories.hooks import tell_hooks
+from app.repositories.safety import forget_records
 
 # Only Lumi itself sets these.
 OWN_FIELDS = frozenset({"id", "kind", "version", "created_at", "updated_at"})
@@ -379,23 +381,33 @@ class RecordStore:
                 await tell_hooks(session, "deleted", load_record(content))
             return len(contents)
 
-    async def empty_trash(self, before: datetime) -> int:
-        """Remove for good what was deleted before a time, with its history.
+    async def empty_trash(self, before: datetime, only: UUID | None = None) -> int:
+        """Remove for good what was deleted before a time, or one item, with its history.
 
-        The messages of a conversation go with it. The tasks of a project stay, without a project.
+        The messages of a chat go with it, and what Lumi noticed in it by itself. The tasks of a
+        project stay, without a project.
         """
+        chosen = [RecordRow.deleted_at < _utc_text(before)]
+        if only:
+            chosen.append(RecordRow.id == str(only))
         async with self._database.write() as session:
-            found = await session.scalars(
-                select(RecordRow.id).where(RecordRow.deleted_at < _utc_text(before))
-            )
+            found = await session.scalars(select(RecordRow.id).where(*chosen))
             ids = found.all()
             for record_id in ids:
                 belongs = RecordRow.parent_id == record_id
+                learned = and_(
+                    RecordRow.kind == "memory",
+                    RecordRow.content["origin"].as_string() == "chat",
+                    RecordRow.content["source_id"]
+                    .as_string()
+                    .in_(select(RecordRow.id).where(belongs, RecordRow.kind == "message")),
+                )
+                noticed = await session.scalars(select(RecordRow.id).where(learned))
+                await self._forget(session, noticed.all())
                 await session.execute(delete(RecordRow).where(belongs, RecordRow.kind == "message"))
                 await session.execute(update(RecordRow).where(belongs).values(parent_id=None))
-                await session.execute(delete(RecordRow).where(RecordRow.id == record_id))
-        if ids:
-            await self._database.forget_deleted()
+            await self._forget(session, ids)
+        await self._forget_copies(ids)
         return len(ids)
 
     async def remove(self, record_id: UUID) -> None:
@@ -403,8 +415,19 @@ class RecordStore:
         with recorder.step("remove for good"):
             async with self._database.write() as session:
                 row = await _find(session, record_id)
-                await session.execute(delete(RecordRow).where(RecordRow.id == row.id))
+                await self._forget(session, [row.id])
+            await self._forget_copies([str(record_id)])
+
+    @staticmethod
+    async def _forget(session: AsyncSession, ids: Sequence[str]) -> None:
+        if ids:
+            await session.execute(delete(RecordRow).where(RecordRow.id.in_(ids)))
+            await forget_records(session, ids)
+
+    async def _forget_copies(self, ids: Sequence[str]) -> None:
+        if ids:
             await self._database.forget_deleted()
+            await asyncio.to_thread(forget_in_backups, self._database.folder, ids)
 
     async def remove_old_versions(self, before: datetime, thin_before: datetime) -> int:
         """Remove versions that were replaced before a time, and thin out older quick saves.

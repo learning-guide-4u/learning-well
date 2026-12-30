@@ -38,13 +38,16 @@ function localOnly(): Plugin {
   };
 }
 
+// No website may show Lumi in a hidden frame, where a click could approve something by mistake.
+const headers = { 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff' };
+
 export default defineConfig({
   plugins: [react(), localOnly()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
-  server: { host: '127.0.0.1', port: 5173, strictPort: true },
-  preview: { host: '127.0.0.1', port: 5173, strictPort: true },
+  server: { host: '127.0.0.1', port: 5173, strictPort: true, headers },
+  preview: { host: '127.0.0.1', port: 5173, strictPort: true, headers },
   test: {
     environment: 'jsdom',
     include: ['tests/**/*.test.{ts,tsx}'],

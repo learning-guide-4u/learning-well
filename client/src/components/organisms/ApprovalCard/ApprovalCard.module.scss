@@ -1,0 +1,139 @@
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.asked,
+.hint {
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 19px;
+}
+
+.hint {
+  margin-bottom: var(--space-2);
+  outline: 0;
+}
+
+.items {
+  display: grid;
+  gap: 1px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--border);
+  list-style: none;
+
+  li {
+    padding: 8px 12px;
+    background: var(--bg-base);
+  }
+
+  li:empty {
+    display: none;
+  }
+
+  li > p {
+    color: var(--text-2);
+    white-space: pre-line;
+  }
+}
+
+.items:not(:has(li:not(:empty))) {
+  display: none;
+}
+
+.why {
+  display: flex;
+  gap: var(--space-2);
+  padding: 8px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--warn-soft);
+  color: var(--warn-text);
+  font-size: 12.5px;
+  line-height: 19px;
+
+  &[data-calm] {
+    background: var(--bg-sunken);
+    color: var(--text-2);
+  }
+
+  > span:first-child {
+    margin-top: 2px;
+  }
+}
+
+.facts,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  justify-content: flex-end;
+}
+
+.card > button {
+  justify-self: start;
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.later {
+  display: inline-block;
+  margin-top: var(--space-3);
+}
+
+.preview {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--ai-soft);
+  color: var(--ai-text);
+
+  > p {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  dl {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+  }
+
+  dl > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-2);
+  }
+
+  dt {
+    font-weight: 600;
+
+    &::after {
+      content: ':';
+    }
+  }
+
+  dd {
+    margin: 0;
+  }
+}

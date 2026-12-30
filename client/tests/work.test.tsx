@@ -164,16 +164,26 @@ describe('the Jobs screen', () => {
     const job = makeJob('Big', { status: 'running', done: 10, total: 100 });
     page = { ...noJobs, jobs: [job], total: 1, counts: { running: 1 } };
     let lists = 0;
+    let sendNews = () => {};
+    const isShown = new Promise<void>((resolve) => {
+      sendNews = resolve;
+    });
     server.use(
       http.get(JOBS_URL, () => {
         lists += 1;
         return HttpResponse.json(page);
       }),
-      http.get(LIVE_URL, () => linesAnswer([{ about: 'job', item: { ...job, done: 60 } }])),
+      http.get(LIVE_URL, async () => {
+        await isShown;
+        return linesAnswer([{ about: 'job', item: { ...job, done: 60 } }]);
+      }),
     );
     renderSignedIn('/jobs');
+    expect(await screen.findByText(/10%/)).toBeInTheDocument();
+    const before = lists;
+    sendNews();
     expect(await screen.findByText(/60%/)).toBeInTheDocument();
-    expect(lists).toBeLessThanOrEqual(2); // The numbers in the menu, and the list
+    expect(lists).toBe(before);
   });
 });
 

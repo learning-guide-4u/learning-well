@@ -20,9 +20,12 @@ from app.core.records import Role, Task, new_record
 from app.repositories.index import Passage
 from app.repositories.records import RecordStore
 from app.repositories.runs import Followed, Promise, Run, RunStore
+from app.repositories.safety import Operation
 from app.services.connections import find_names
 from app.services.retrieval import STOP_WORDS, stem, stems
 from app.services.runs import Flow, Given, State, Step, data, items, latest, reviews, words
+from app.services.safety import HeldError, Safety, as_content
+from app.services.shield import cut_orders
 
 PROMISE_IDS = UUID("7d0f5f0a-3a52-4a53-9d0c-1b7f6f2f9c55")
 MOST_MEETINGS = 200
@@ -181,8 +184,8 @@ _LITTLE = {stem(word) for word in STOP_WORDS}
 class Meetings:
     """The recipe for the notes of a meeting, and what Lumi knows over many of them."""
 
-    def __init__(self, store: RunStore, records: RecordStore) -> None:
-        self._store, self._records = store, records
+    def __init__(self, store: RunStore, records: RecordStore, safety: Safety) -> None:
+        self._store, self._records, self._safety = store, records, safety
 
     def build(self, flow: Flow) -> Any:
         from langgraph.graph import END, START, StateGraph
@@ -191,10 +194,20 @@ class Meetings:
             found = latest(given, given["decisions"] | given["actions"])
             if not flow.run.is_main:
                 return {"added": [], "waits": True}
-            return {"added": await self._add_tasks(flow.run, _shown(given["split"], found))}
+            shown = _shown(given["split"], found)
+
+            async def work() -> Any:
+                added = await self._add_tasks(flow.run, shown)
+                new = [item["task_id"] for item in added if item["state"] == "added"]
+                return added, [{"id": task_id, "before": None} for task_id in new]
+
+            try:
+                return {"added": await self._safety.carry_out(_to_keep(flow.run, shown), work)}
+            except HeldError:
+                return {"added": [], "waits": True}
 
         graph: Any = StateGraph(State)
-        graph.add_node("read", flow.node("read", "Read the transcript", 1, _read))
+        graph.add_node("read", flow.node("read", "Read the transcript", 1, self._read))
         graph.add_node("split", flow.node("split", "Split by speaker", 2, _split, ["read"]))
         for name, title, work in (
             ("decisions", "Find decisions", _find_decisions),
@@ -261,9 +274,18 @@ class Meetings:
         added = await self._add_tasks(run, result)
         for action, item in zip(result["actions"], added, strict=True):
             action |= item
+        await self._safety.settle(_to_keep(run, result).id)
         return {**result, "waits": False}
 
     # The steps
+
+    async def _read(self, step: Step, _: Given) -> Any:
+        said = read_transcript(step.run.input["text"])
+        if not said:
+            raise LumiError("There is nothing in this transcript that Lumi can read.")
+        orders = cut_orders("\n".join(line["text"] for line in said))[1]
+        await self._safety.found_orders(orders, f"the transcript “{step.run.title}”", is_cut=False)
+        return {"said": said}
 
     async def _find_actions(self, step: Step, given: Given) -> Any:
         split = given["split"]
@@ -474,11 +496,17 @@ async def _nothing(_: State) -> dict[str, Any]:
     return {}
 
 
-async def _read(step: Step, _: Given) -> Any:
-    said = read_transcript(step.run.input["text"])
-    if not said:
-        raise LumiError("There is nothing in this transcript that Lumi can read.")
-    return {"said": said}
+def _to_keep(run: Run, found: Given) -> Operation:
+    """The tasks of a meeting are one question, not one for each task."""
+    titles = [f"{item['title']} ({item['owner'] or 'no owner'})" for item in found["actions"]]
+    return Operation(
+        uuid5(run.id, "tasks"),
+        "meeting",
+        f"Add {len(titles)} tasks from “{run.title}”"[:300],
+        as_content("keep", "write", "tasks", run=run.id),
+        str(run.id),
+        lines=titles,
+    )
 
 
 async def _split(step: Step, given: Given) -> Any:

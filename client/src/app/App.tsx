@@ -20,6 +20,10 @@ const DraftsPage = lazy(() => import('@/pages/DraftsPage/DraftsPage'));
 const RunsPage = lazy(() => import('@/pages/RunsPage/RunsPage'));
 const MemoryPage = lazy(() => import('@/pages/MemoryPage/MemoryPage'));
 const RemindersPage = lazy(() => import('@/pages/RemindersPage/RemindersPage'));
+const ApprovalsPage = lazy(() => import('@/pages/ApprovalsPage/ApprovalsPage'));
+const RulesPage = lazy(() => import('@/pages/RulesPage/RulesPage'));
+const AuditPage = lazy(() => import('@/pages/AuditPage/AuditPage'));
+const PrivacyPage = lazy(() => import('@/pages/PrivacyPage/PrivacyPage'));
 const UsagePage = lazy(() => import('@/pages/UsagePage/UsagePage'));
 const ModelsPage = lazy(() => import('@/pages/ModelsPage/ModelsPage'));
 const TrashPage = lazy(() => import('@/pages/TrashPage/TrashPage'));
@@ -45,6 +49,10 @@ export function App() {
         <Route path="/drafts" element={<DraftsPage />} />
         <Route path="/runs" element={<RunsPage />} />
         <Route path="/memory" element={<MemoryPage />} />
+        <Route path="/approvals" element={<ApprovalsPage />} />
+        <Route path="/rules" element={<RulesPage />} />
+        <Route path="/audit" element={<AuditPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/usage" element={<UsagePage />} />
         <Route path="/models" element={<ModelsPage />} />
         <Route path="/trash" element={<TrashPage />} />

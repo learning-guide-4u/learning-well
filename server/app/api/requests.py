@@ -11,7 +11,13 @@ from app.core.observability import recorder
 from app.core.settings import SettingsStore
 
 API_PREFIX = "/api/"
+SLOW_PATHS = ("/api/v1/export", "/api/v1/erase")
+SLOW_SECONDS = 900
+"""Copying or erasing everything takes as long as it takes."""
 RUN_ID_HEADER = "X-Run-Id"
+PRIVATE = ((b"cache-control", b"no-store"), (b"x-content-type-options", b"nosniff"))
+"""The browser must not keep a copy on the disk, where erasing would not find it, and must not guess
+that an answer is a page or a script."""
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +50,8 @@ class RequestMiddleware:
             return
 
         seconds = self._store.current.request_timeout_seconds
+        if scope["path"] in SLOW_PATHS:
+            seconds = SLOW_SECONDS
         limit = asyncio.timeout(seconds)
         status: int | None = None
         run_id = ""
@@ -56,7 +64,8 @@ class RequestMiddleware:
                 status = message["status"]
                 limit.reschedule(None)  # The limit is for the start of the answer only.
                 message["headers"] = [
-                    *message.get("headers", []),
+                    *(pair for pair in message.get("headers", []) if pair[0] != b"cache-control"),
+                    *PRIVATE,
                     (RUN_ID_HEADER.lower().encode(), run_id.encode()),
                     *((name.lower().encode(), value.encode()) for name, value in notice),
                 ]

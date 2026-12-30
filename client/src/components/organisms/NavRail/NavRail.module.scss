@@ -1,6 +1,7 @@
 @use '@/styles/screens';
 
 .rail {
+  position: relative; // Keeps hidden text inside. Otherwise the window gets a scroll bar.
   width: 230px;
   padding: 12px 10px;
   overflow-y: auto;

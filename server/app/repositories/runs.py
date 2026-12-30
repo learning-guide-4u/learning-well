@@ -9,10 +9,10 @@ from uuid import UUID, uuid4, uuid7
 from sqlalchemy import delete, func, literal_column, select, update
 from sqlalchemy.dialects.sqlite import insert
 
-from app.core.database import Database
+from app.core.database import Database, to_text
 from app.models.tables import PromiseRow, RecordRow, RunRow, RunStepRow
 from app.repositories.records import NotFoundError
-from app.repositories.work import to_text
+from app.repositories.safety import forget_records
 
 type RunKind = Literal["meeting", "slides", "email"]
 type RunStatus = Literal["waiting", "running", "done", "partly", "failed", "stopped"]
@@ -156,6 +156,7 @@ class RunStore:
     async def remove(self, ids: Sequence[UUID]) -> None:
         async with self._database.write() as session:
             await session.execute(delete(RunRow).where(RunRow.id.in_([str(i) for i in ids])))
+            await forget_records(session, [str(i) for i in ids])
         await self._database.forget_deleted()
 
     # Steps

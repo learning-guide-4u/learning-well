@@ -45,6 +45,11 @@
   color: var(--warn-text);
 }
 
+.dry {
+  background: var(--ai-soft);
+  color: var(--ai-text);
+}
+
 .error {
   background: var(--error-soft);
   color: var(--error-text);

@@ -110,6 +110,7 @@ class JobRunner:
 
     async def run(self) -> None:
         """Start jobs when their time has come, until Lumi stops."""
+        self._is_stopping = False
         try:
             is_recovered = False
             while True:

@@ -1,6 +1,8 @@
-import { Suspense, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { useGetUsageQuery } from '@/api/modelsApi';
+import { useGetSafetyQuery } from '@/api/safetyApi';
+import { useUpdateSettingsMutation } from '@/api/lumiApi';
 import { useMarkSeenMutation } from '@/api/workApi';
 import type { Tone } from '@/components/atoms/Pill/Pill';
 import { Button } from '@/components/atoms/Button/Button';
@@ -21,6 +23,9 @@ import { showUsd } from '@/utils/money';
 import { saveWithRetry } from '@/utils/saveWithRetry';
 import { describeSetting } from '@/utils/settings';
 import { Shortcuts, type OpenWindow } from './Shortcuts';
+
+// Loaded with the first question, because most of the time nothing has to be asked.
+const ApprovalPopup = lazy(() => import('@/components/organisms/ApprovalCard/ApprovalPopup'));
 
 /** Only areas that work. Each milestone adds its own. */
 const NAVIGATION: NavItem[][] = [
@@ -43,6 +48,12 @@ const NAVIGATION: NavItem[][] = [
     { path: '/reminders', label: 'Reminders', icon: 'bell-ring' },
     { path: '/jobs', label: 'Jobs', icon: 'timer' },
     { path: '/runs', label: 'Runs', icon: 'workflow' },
+  ],
+  [
+    { path: '/approvals', label: 'Approvals & dry run', icon: 'hand' },
+    { path: '/rules', label: 'Rules', icon: 'sliders-horizontal' },
+    { path: '/audit', label: 'Audit log', icon: 'scroll-text' },
+    { path: '/privacy', label: 'Privacy & your data', icon: 'shield-check' },
   ],
   [
     { path: '/memory', label: 'Memory', icon: 'brain' },
@@ -68,12 +79,24 @@ export function AppFrame() {
   const { pathname } = useLocation();
   const { address, reachableSince } = useAppSelector((state) => state.connection);
   const { connection, status, isReady, isChecking, checkNow } = useBackendMonitor();
+  const [openedAt] = useState(Date.now);
   const [open, setOpen] = useState<OpenWindow>(null);
   const { active, unseen } = useLiveFeed();
   const { data: usage } = useGetUsageQuery(localZone(), { skip: !isReady });
   const [markSeen] = useMarkSeenMutation();
+  const { data: safety } = useGetSafetyQuery(undefined, {
+    skip: !isReady,
+    pollingInterval: 30_000, // The live feed can fail while the rest works.
+    skipPollingIfUnfocused: true,
+  });
+  const [updateSettings] = useUpdateSettingsMutation();
+  const badges: Record<string, Pick<NavItem, 'badge' | 'counts'>> = {
+    '/jobs': { badge: active },
+    '/approvals': { badge: safety?.waiting, counts: 'waiting for you' },
+    '/privacy': { badge: safety?.alerts, counts: 'new alerts' },
+  };
   const navigation = NAVIGATION.map((group) =>
-    group.map((item) => (item.path === '/jobs' ? { ...item, badge: active } : item)),
+    group.map((item) => ({ ...item, ...badges[item.path] })),
   );
   const page = NAVIGATION.flat().find(({ path }) => path === pathname);
 
@@ -190,13 +213,35 @@ export function AppFrame() {
           </Link>
         )
       }
-      banner={first && <Banner key={first.id} problem={first} />}
+      banner={
+        <>
+          {safety?.dry_run && (
+            <Banner
+              problem={{
+                id: 'dry-run',
+                tone: 'dry',
+                icon: 'eye',
+                title: 'The dry run is on.',
+                message: 'The assistants only show what they would do. Nothing is changed.',
+                action: {
+                  label: 'Switch off',
+                  onClick: () => void updateSettings({ dry_run: false }),
+                },
+              }}
+            />
+          )}
+          {first && <Banner key={first.id} problem={first} />}
+        </>
+      }
     >
       <Toaster>
         <DueReminders
           reminders={unseen}
           onSeen={({ id }) => void saveWithRetry(() => markSeen(id))}
         />
+        <Suspense>
+          {!!safety?.waiting && pathname !== '/approvals' && <ApprovalPopup openedAt={openedAt} />}
+        </Suspense>
         <Suspense>
           <Outlet />
         </Suspense>

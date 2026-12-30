@@ -19,12 +19,13 @@ from pathlib import Path, PureWindowsPath
 from uuid import UUID
 
 from app.core.boundary import Boundary, OutsideError, PathError
+from app.core.database import to_text
 from app.core.errors import LumiError
 from app.core.observability import recorder
 from app.repositories.documents import DocumentStore, IndexedFolder
 from app.repositories.index import Damage, Document, Index, IndexDamagedError, Run
 from app.repositories.records import NotFoundError
-from app.repositories.work import Job, WorkStore, to_text
+from app.repositories.work import Job, WorkStore
 from app.services.connections import find_names
 from app.services.files import FileService
 from app.services.jobs import CannotWorkError, Report
@@ -37,6 +38,7 @@ from app.services.readers import (
     UnreadableError,
     read_document,
 )
+from app.services.safety import Safety
 
 LOOK_EVERY_SECONDS = 120.0
 MOST_FILES = 20_000
@@ -82,7 +84,9 @@ class Knowledge:
         meaning: Meaning,
         files: FileService,
         work: WorkStore,
+        safety: Safety | None = None,
     ) -> None:
+        self._safety = safety
         self.store, self.index, self.meaning = store, index, meaning
         self.files, self._work = files, work
         self._helper: ProcessPoolExecutor | None = None
@@ -258,7 +262,7 @@ class Knowledge:
     async def _go_through(
         self, job: Job, folder: IndexedFolder, gate: Boundary, report: Report
     ) -> tuple[Run, list[str]]:
-        listing = await asyncio.to_thread(list_files, gate, folder)
+        listing = await asyncio.to_thread(list_files, gate, folder, self._may_read)
         known = {d.path: d for d in await asyncio.to_thread(self.index.documents, folder.id)}
         run = (await asyncio.to_thread(self.index.runs)).get(folder.id)
         if run is None or run.id != str(job.id) or run.finished_at:
@@ -295,6 +299,8 @@ class Knowledge:
             if waiting >= MEANING_AT_ONCE:
                 await self._add_meaning(folder.id)
                 waiting = 0
+        if todo and self._safety:
+            await self._safety.note_files("knowledge", len(todo))
         if gone:
             run.removed += len(gone)
             await asyncio.to_thread(self.index.remove, [*gone], run)
@@ -303,6 +309,11 @@ class Knowledge:
         run.finished_at = to_text(datetime.now(UTC))
         await asyncio.to_thread(self.index.save_run, run)
         return run, changed
+
+    def _may_read(self, path: str) -> bool:
+        """What a rule blocks for Knowledge or for all does not even come into the index."""
+        safety = self._safety
+        return not safety or safety.ask_rules("knowledge", "read", path).decision != "block"
 
     async def _add_meaning(self, folder_id: UUID) -> None:
         if not self.meaning.is_ready:
@@ -439,7 +450,7 @@ class Knowledge:
                 or not await asyncio.to_thread(os.path.isdir, folder.path)
             ):
                 continue
-            listing = await asyncio.to_thread(list_files, gate, folder)
+            listing = await asyncio.to_thread(list_files, gate, folder, self._may_read)
             known = {
                 item.path: item for item in await asyncio.to_thread(self.index.documents, folder.id)
             }
@@ -476,7 +487,9 @@ def _is_busy(document: Document) -> bool:
     return BUSY in (document.problem, document.remark)
 
 
-def list_files(gate: Boundary, folder: IndexedFolder) -> Listing:
+def list_files(
+    gate: Boundary, folder: IndexedFolder, may_read: Callable[[str], bool] = lambda _: True
+) -> Listing:
     """Go through a folder with everything in it. Links are not followed."""
     listing = Listing()
     open_folders = [gate.check(str(folder.path)).exact]
@@ -501,7 +514,7 @@ def list_files(gate: Boundary, folder: IndexedFolder) -> Listing:
                 continue  # It was deleted a moment ago.
             if item is None:
                 listing.other += 1
-            elif is_inside(gate, item.path):
+            elif is_inside(gate, item.path) and may_read(item.path):
                 listing.files.append(item)
             if len(listing.files) > MOST_FILES:
                 raise CannotWorkError(f"This folder has more than {MOST_FILES} documents.")

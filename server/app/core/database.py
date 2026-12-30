@@ -5,9 +5,10 @@ remembers its own step, so Lumi knows which steps are still missing.
 """
 
 import asyncio
+import os
 import sqlite3
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Awaitable, Callable, Hashable
+from collections.abc import AsyncIterator, Awaitable, Callable, Hashable, Sequence
 from contextlib import asynccontextmanager, closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,9 +32,17 @@ from app.core.errors import LumiError
 DATABASE_NAME = "lumi.db"
 BACKUP_FOLDER = "backups"
 MIGRATIONS = Path(__file__).parent.parent / "migrations"
-PREVIOUS_RELEASE = "0009"
+PREVIOUS_RELEASE = "0010"
 """The last step of the release before this one. Lumi can go back to it."""
 MOST_REUSED = 50
+
+
+def to_text(time: datetime) -> str:
+    return time.astimezone(UTC).isoformat(timespec="microseconds")
+
+
+def to_time(text: str | None) -> datetime | None:
+    return datetime.fromisoformat(text) if text else None
 
 
 class DatabaseError(LumiError):
@@ -44,6 +53,7 @@ class Database:
     """Opens sessions for reading and writing. The structure must be up to date already."""
 
     def __init__(self, data_folder: Path) -> None:
+        self.folder = data_folder
         self._engine = create_async_engine(_url("sqlite+aiosqlite", data_folder / DATABASE_NAME))
         _configure(self._engine.sync_engine)
         writing = self._engine.execution_options(writing=True)
@@ -52,17 +62,46 @@ class Database:
         self._watcher: AsyncConnection | None = None
         self._watching = asyncio.Lock()
         self._results: OrderedDict[Hashable, tuple[int, Any]] = OrderedDict()
+        self._open = asyncio.Event()
+        self._open.set()
+        self._active = 0
 
     @asynccontextmanager
     async def read(self) -> AsyncIterator[AsyncSession]:
-        async with self._readers() as session:
+        async with self._turn(), self._readers() as session:
             yield session
 
     @asynccontextmanager
     async def write(self) -> AsyncIterator[AsyncSession]:
         """Save everything at the end, or nothing if an error happens. Writers take turns."""
-        async with self._writers.begin() as session:
+        async with self._turn(), self._writers.begin() as session:
             yield session
+
+    @asynccontextmanager
+    async def _turn(self) -> AsyncIterator[None]:
+        await self._open.wait()
+        self._active += 1
+        try:
+            yield
+        finally:
+            self._active -= 1
+
+    @asynccontextmanager
+    async def alone(self) -> AsyncIterator[None]:
+        """Let go of the file, so that it can be replaced. Everybody else waits meanwhile."""
+        self._open.clear()
+        try:
+            async with asyncio.timeout(10):
+                while self._active:
+                    await asyncio.sleep(0.02)
+            await self.close()
+            self._watcher = None
+            self._results.clear()
+            yield
+        except TimeoutError:
+            raise DatabaseError("Lumi is busy with something else. Try again.") from None
+        finally:
+            self._open.set()
 
     async def reuse[T](self, key: Hashable, work_out: Callable[[], Awaitable[T]]) -> T:
         """Return the result of last time, unless anything at all was saved since then.
@@ -85,7 +124,7 @@ class Database:
 
     async def _change_number(self) -> int:
         """The number changes when another connection saves, so this one does nothing else."""
-        async with self._watching:
+        async with self._turn(), self._watching:
             if self._watcher is None:
                 self._watcher = await self._engine.connect()
             driver = (await self._watcher.get_raw_connection()).driver_connection
@@ -96,7 +135,7 @@ class Database:
 
     async def forget_deleted(self) -> None:
         """Empty SQLite's side file, which may still hold text that was just deleted."""
-        async with self._engine.connect() as connection:
+        async with self._turn(), self._engine.connect() as connection:
             driver = (await connection.get_raw_connection()).driver_connection
             assert driver is not None
             await driver.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -181,6 +220,23 @@ def remove_old_backups(data_folder: Path, before: datetime) -> int:
     for copy in old:
         copy.unlink()
     return len(old)
+
+
+def forget_in_backups(data_folder: Path, ids: Sequence[str]) -> None:
+    """Take records out of all backups too. Otherwise a copy of what is gone would stay there."""
+    for copy in (data_folder / BACKUP_FOLDER).glob("lumi-*.db"):
+        times = copy.stat()
+        with closing(sqlite3.connect(copy)) as database, database:
+            for rule in ("foreign_keys", "secure_delete"):
+                database.execute(f"PRAGMA {rule} = ON")
+            values = [(record_id,) for record_id in ids]
+            database.executemany(
+                "DELETE FROM records WHERE parent_id = ? AND kind = 'message'", values
+            )
+            database.executemany("UPDATE records SET parent_id = NULL WHERE parent_id = ?", values)
+            database.executemany("DELETE FROM records WHERE id = ?", values)
+        # The rule for old backups counts from when a backup was made.
+        os.utime(copy, ns=(times.st_atime_ns, times.st_mtime_ns))
 
 
 def back_up(data_folder: Path, label: str) -> Path:

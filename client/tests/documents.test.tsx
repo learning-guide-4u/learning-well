@@ -103,6 +103,7 @@ const makeAnswer = (more: Partial<Answer> = {}): Answer => ({
   ranking: 'Found by keyword and by meaning.',
   contradictions: [],
   unproven: [],
+  guarded: [],
   problem: '',
   files: 214,
   unread: 0,

@@ -18,10 +18,12 @@ from app.services.files import FileService
 from app.services.gateway import Gateway
 from app.services.jobs import JobRunner
 from app.services.knowledge import Knowledge
+from app.services.leaving import Leaving
 from app.services.meetings import Meetings
 from app.services.memories import Memories
 from app.services.quality import Quality
 from app.services.runs import Runs
+from app.services.safety import Safety
 from app.services.uploads import UploadService
 
 _bearer = HTTPBearer(auto_error=False, description="The access_token from POST /api/v1/session")
@@ -179,3 +181,19 @@ def get_memories(request: Request) -> Memories:
 
 
 Remembered = Annotated[Memories, Depends(get_memories)]
+
+
+def get_safety(request: Request) -> Safety:
+    safety: Safety = request.app.state.safety
+    return safety
+
+
+Protection = Annotated[Safety, Depends(get_safety)]
+
+
+def get_leaving(request: Request) -> Leaving:
+    leaving: Leaving = request.app.state.leaving
+    return leaving
+
+
+Leave = Annotated[Leaving, Depends(get_leaving)]

@@ -14,7 +14,7 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import aliased
 
-from app.core.database import Database
+from app.core.database import Database, to_text, to_time
 from app.core.records import Priority, Reminder, load_record
 from app.models.tables import JobRow, RecordRow, ScheduleRow, UploadRow
 from app.repositories.records import NotFoundError
@@ -394,14 +394,6 @@ class WorkStore:
             await session.execute(
                 delete(UploadRow).where(UploadRow.updated_at < to_text(uploads_before))
             )
-
-
-def to_text(time: datetime) -> str:
-    return time.astimezone(UTC).isoformat(timespec="microseconds")
-
-
-def to_time(text: str | None) -> datetime | None:
-    return datetime.fromisoformat(text) if text else None
 
 
 def _known(text: str) -> datetime:

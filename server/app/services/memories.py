@@ -36,6 +36,7 @@ from app.services.answers import find_quote
 from app.services.contradictions import Contradictions
 from app.services.gateway import Call, Gateway, GatewayError
 from app.services.retrieval import STOP_WORDS, stem, stems
+from app.services.safety import Safety
 
 MOST_IN_PROMPT = 100
 MOST_TO_LEARN_FROM = 60
@@ -134,7 +135,9 @@ class Memories:
         gateway: Gateway,
         contradictions: Contradictions,
         settings: SettingsStore,
+        safety: Safety,
     ) -> None:
+        self._safety = safety
         self.store, self._records, self._gateway = store, records, gateway
         self._contradictions, self._settings = contradictions, settings
         self._redactor = Redactor()
@@ -146,6 +149,8 @@ class Memories:
 
     async def known(self, assistant: Assistant | str) -> list[Memory]:
         """The facts that hold now, for one assistant. The surest ones win if there are too many."""
+        if self._safety.ask_rules(assistant, "read", "memories").decision != "allow":
+            return []
         now = datetime.now(UTC)
         found = [
             memory
@@ -309,13 +314,24 @@ class Memories:
         """Learn from chats that are over, and tidy up once a day, until Lumi stops."""
         while True:
             try:
-                if self._settings.current.learn_from_chats and await self._gateway.is_ready():
+                may_learn = self._settings.current.learn_from_chats and self._may_change()
+                if may_learn and await self._gateway.is_ready():
                     for chat in await self.store.quiet_chats(datetime.now(UTC) - QUIET):
                         await self.learn(chat)
-                await self.clean_if_needed()
+                if self._may_change():
+                    await self.clean_if_needed()
             except Exception:
                 logger.exception("Lumi could not learn or tidy up. It tries again later")
             await asyncio.sleep(LOOK_EVERY_SECONDS)
+
+    def _may_change(self) -> bool:
+        """Learning goes on by itself, so it stops where the user wants to be asked."""
+        rules = self._safety.ask_rules
+        return (
+            not self._safety.is_dry
+            and rules("memory", "read", "chats").decision == "allow"
+            and rules("memory", "write", "memories").decision == "allow"
+        )
 
     async def pause(self, chat_id: UUID, is_paused: bool) -> None:
         """Do not learn from this chat, or learn from it again.

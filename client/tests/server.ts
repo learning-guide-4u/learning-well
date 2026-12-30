@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Setting, SettingsChanges, Status } from '@/types/api';
 import type { Usage } from '@/types/models';
+import type { Safety } from '@/types/safety';
 import type { JobPage } from '@/types/work';
 
 export const BACKEND = 'http://127.0.0.1:8000';
@@ -20,6 +21,7 @@ export const SETTINGS_URL = `${BACKEND}/api/v1/settings`;
 
 export const JOBS_URL = `${BACKEND}/api/v1/jobs`;
 export const USAGE_URL = `${BACKEND}/api/v1/usage`;
+export const SAFETY_URL = `${BACKEND}/api/v1/safety`;
 export const LIVE_URL = `${BACKEND}/api/v1/live`;
 
 export const status: Status = {
@@ -47,6 +49,13 @@ export const noJobs: JobPage = {
   places_in_use: 0,
   paused: [],
   unseen: [],
+};
+
+export const quiet: Safety = {
+  waiting: 0,
+  alerts: 0,
+  dry_run: false,
+  names: { tasks: 'Task assistant', email: 'Email assistant', files: 'Files' },
 };
 
 const nothing = { usd: '0.00', replies: 0, calls: 0, failed_calls: 0, failed_usd: '0.00' };
@@ -116,6 +125,7 @@ export const server = setupServer(
   }),
   // Every screen shows the cost of today and the number of jobs, and follows the news.
   http.get(USAGE_URL, () => HttpResponse.json(noUsage)),
+  http.get(SAFETY_URL, () => HttpResponse.json(quiet)),
   http.get(JOBS_URL, () => HttpResponse.json(noJobs)),
   http.get(LIVE_URL, () => linesAnswer([{ about: 'start' }])),
   http.get(SETTINGS_URL, () => HttpResponse.json({ settings })),

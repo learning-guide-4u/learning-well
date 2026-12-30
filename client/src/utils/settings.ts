@@ -64,6 +64,16 @@ const FIELDS: Record<string, Field> = {
     options: ['true', 'false'],
     help: 'Lumi looks for lasting facts when a chat has been quiet for 5 minutes. See the Memory screen.',
   },
+  hide_personal: {
+    label: 'Hide personal details from models',
+    options: ['true', 'false'],
+    help: 'Names, addresses, numbers and secrets are replaced by labels. See the Privacy screen.',
+  },
+  approval_minutes: {
+    label: 'Wait for your approval (minutes)',
+    range: [1, 43_200],
+    help: 'After this time, no answer counts as no.',
+  },
   brand_name: {
     label: 'Slides: name of your brand',
     isOptional: true,

@@ -163,4 +163,6 @@ export type News =
   /** Null if the upload was removed. */
   | { about: 'upload'; item: Upload | null }
   /** A step of an assistant has begun or ended. */
-  | { about: 'run'; item: { id: string; kind: RunKind } };
+  | { about: 'run'; item: { id: string; kind: RunKind } }
+  /** Something waits for the user, or was decided. */
+  | { about: 'safety'; item: { waiting: number; alerts: number } };

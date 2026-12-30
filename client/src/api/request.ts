@@ -69,6 +69,15 @@ export function readLines(
   });
 }
 
+/** Fetches a file. The browser keeps it in memory until it is saved. */
+export function download(target: Target, path: `/${string}`, timeoutMs: number) {
+  return send<Blob>(target, path, { timeoutMs }, async (response) => {
+    if (response.ok) return { data: await response.blob() };
+    const answer = parseJson(await response.text());
+    return { failure: explainAnswer(response.status, answer, shortAddress(target.address)) };
+  });
+}
+
 async function send<T>(
   target: Target,
   path: `/${string}`,

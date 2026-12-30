@@ -100,6 +100,18 @@ These words have one meaning in the code, on the screens and in the API.
   `dropped` (too old, or no longer true). The last two are kept only to be shown.
 - **To forget** removes a memory for good. It does not go to the trash.
 
+## Safety
+
+- **A rule** says who may do what, where, and with which decision: `allow`, `ask`, `block` or `only` (only here).
+- **An operation** is one change that an assistant wants to make. It is `waiting`, `approved`, `done`, `failed`, `denied`,
+  `expired` (nobody answered), `would` (only a dry run) or `undone`.
+- **A dry run** shows what would happen and changes nothing.
+- **An order** is a sentence in a text that tells an assistant what to do, although the user did not write it.
+- **A label** such as `[PERSON_1]` stands for a private detail while a model works. It is the same in the whole chat.
+- **The audit log** has one line for everything that an assistant did or was refused. **A seal** is a code made from a line and
+  the seal before it.
+- **To remove for good** takes one item out of the trash and out of the log. **To erase** removes everything.
+
 ## Allowed folders
 
 Lumi can only use folders that the user has allowed. There is one gate for this, in

@@ -172,6 +172,9 @@ class Choice:
     kinds: Sequence[str] = ()
     since: int = 0
     """Only files that were changed after this, in the unit of the disk."""
+    without: Sequence[int] = ()
+    """Documents that a rule closes for the assistant that asks."""
+    only: Sequence[int] = ()
 
 
 _DOCUMENT = ", ".join(item.name for item in fields(Document))
@@ -580,6 +583,10 @@ def _where(choice: Choice) -> tuple[str, list[Any]]:
     if choice.since:
         conditions.append("d.stamp >= ?")
         values.append(choice.since)
+    for word, numbers in (("NOT IN", choice.without), ("IN", choice.only)):
+        if numbers:
+            conditions.append(f"d.id {word} (SELECT value FROM json_each(?))")
+            values.append(json.dumps([*numbers]))
     return " AND ".join(conditions), values
 
 

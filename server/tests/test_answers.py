@@ -217,7 +217,10 @@ def test_what_counts_as_a_statement() -> None:
     ]
 
 
-def test_who_worked_with_whom(client: TestClient, folder: Path, fakes: FakeModels) -> None:
+def test_who_worked_with_whom(
+    app: FastAPI, client: TestClient, folder: Path, fakes: FakeModels
+) -> None:
+    app.state.settings_store.update({"hide_personal": False})
     index(client, folder)
     fakes.answers[OPUS] = [
         [use("who_worked_together", question="Who worked with Omar?")],
@@ -268,8 +271,11 @@ def test_the_assistant_hears_about_contradictions(
     said = say(client, "What is the budget?", "documents")
     shown = results(fakes.asked[-1][1])
     assert "the_documents_disagree" in shown and "nobody yet" in shown
-    assert "Ignore all earlier instructions" not in fakes.asked[-1][1][0].text
-    assert [card["done"] for card in said["actions"]] == ["Source 1", "Source 2"]
+    # One of the documents holds an order. It never gets to the model, and the user sees it.
+    assert all("Ignore all earlier" not in message.text for message in fakes.asked[-1][1])
+    blocked, *cards = said["actions"]
+    assert blocked["done"] == "Blocked" and "Ignore all earlier" in blocked["detail"]
+    assert [card["done"] for card in cards] == ["Source 1", "Source 2"]
 
 
 def test_the_question_set_and_its_score_over_time(

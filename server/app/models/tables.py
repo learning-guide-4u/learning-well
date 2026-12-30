@@ -367,6 +367,104 @@ class ForgottenRow(Base):
     mark: Mapped[str] = mapped_column(primary_key=True)
 
 
+class OperationRow(Base):
+    """One thing that an assistant did, wants to do, or would do. It holds the exact change."""
+
+    __tablename__ = "operations"
+    __table_args__ = (Index("operations_by_status", "status", "created_at"),)
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    """The same step of the same reply gets the same id, so nothing is asked or done twice."""
+    who: Mapped[str]
+    chat_id: Mapped[str | None] = mapped_column(
+        ForeignKey("records.id", ondelete="CASCADE"), index=True
+    )
+    source_id: Mapped[str]
+    """The reply or the run that it belongs to. The user decides about all of them together."""
+    asked: Mapped[str]
+    """What the user had asked for."""
+    rule: Mapped[str]
+    why: Mapped[str]
+    status: Mapped[str]
+    title: Mapped[str]
+    detail: Mapped[str]
+    lines: Mapped[list[str]] = mapped_column(JSON)
+    content: Mapped[dict[str, Any]] = mapped_column(JSON)
+    """What to do, so that it can be done later without asking a model again."""
+    made: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    """What was changed, so that it can be taken back."""
+    problem: Mapped[str]
+    record_id: Mapped[str | None] = mapped_column(index=True)
+    created_at: Mapped[str]
+    expires_at: Mapped[str | None]
+    decided_at: Mapped[str | None]
+
+
+class AuditRow(Base):
+    """One line of the log. Its seal is made from its content and the seal of the line before.
+
+    The words are apart from that. When something is removed for good, its words go too, and the
+    chain of seals still holds.
+    """
+
+    __tablename__ = "audit"
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    number: Mapped[int] = mapped_column(primary_key=True)
+    at: Mapped[str]
+    who: Mapped[str]
+    deed: Mapped[str]
+    decision: Mapped[str]
+    rule: Mapped[str]
+    words: Mapped[str | None]
+    """JSON with what it was about, where, and why."""
+    salt: Mapped[str | None]
+    mark: Mapped[str]
+    """Made from the salt and the words. Without the salt, nobody can guess the words from it."""
+    seal: Mapped[str]
+    record_id: Mapped[str | None] = mapped_column(index=True)
+    chat_id: Mapped[str | None] = mapped_column(index=True)
+
+
+class HiddenRow(Base):
+    """A personal detail and the label that a model saw in its place."""
+
+    __tablename__ = "hidden"
+
+    scope: Mapped[str] = mapped_column(primary_key=True)
+    """The chat, the run or the request. Inside it, the same detail has the same label."""
+    label: Mapped[str] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+    value: Mapped[str]
+    key: Mapped[str]
+    """The detail in a plain form, so that two ways to write a number count as one."""
+
+
+class AlertRow(Base):
+    """Something unusual that the user should look at."""
+
+    __tablename__ = "alerts"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    """Names the reason and the day, so that the same thing is told once."""
+    kind: Mapped[str]
+    title: Mapped[str]
+    detail: Mapped[str]
+    created_at: Mapped[str]
+    seen_at: Mapped[str | None]
+
+
+class AccessRow(Base):
+    """How many files a part of Lumi read, or tried to, on one day."""
+
+    __tablename__ = "file_access"
+
+    day: Mapped[str] = mapped_column(primary_key=True)
+    who: Mapped[str] = mapped_column(primary_key=True)
+    files: Mapped[int]
+    blocked: Mapped[int]
+
+
 class VersionRow(Base):
     """A full copy of one version of a record, including the current one."""
 

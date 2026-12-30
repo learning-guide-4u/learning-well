@@ -7,7 +7,7 @@ help, and writes down each try with its cost. LangChain hides how each provider 
 import asyncio
 import logging
 import os
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from time import monotonic
@@ -35,6 +35,7 @@ from app.core.observability import recorder  # noqa: E402
 from app.core.providers import ANY_MODEL, MODELS, KeyRing, Model, Provider  # noqa: E402
 from app.core.settings import AUTOMATIC, Failure, SettingsStore  # noqa: E402
 from app.repositories.usage import ModelCall, Purpose, UsageStore  # noqa: E402
+from app.services.shield import Labels, Privacy, Restorer  # noqa: E402
 
 CHECK_SECONDS = 15.0
 LONGEST_WAIT_SECONDS = 30.0
@@ -42,6 +43,8 @@ LONGEST_WAIT_SECONDS = 30.0
 REST_SECONDS = 60.0
 """A model that failed is asked last for this long, so that not every answer waits for it."""
 NOTABLY_DEARER = 2.0
+LIKELY_OUTPUT = 500
+"""So many tokens count for an answer that is still being written."""
 
 # These can go away by themselves, so the same model gets another try.
 SHORT_PROBLEMS = frozenset({"timeout", "network", "rate_limit", "provider_error", "bad_answer"})
@@ -70,6 +73,8 @@ def as_dollars(cost: int) -> Decimal:
 
 
 type ModelMaker = Callable[[Provider, str, str], BaseChatModel]
+type SpendingCheck = Callable[[str, str, str, int], Awaitable[Callable[[], None]]]
+"""Gets the assistant, the purpose, the source and the likely cost. Returns how to end the call."""
 
 
 class GatewayError(LumiError):
@@ -192,6 +197,9 @@ class Gateway:
         self._made: dict[tuple[str, str, str], BaseChatModel] = {}
         self._resting: dict[str, float] = {}
         self._saving: set[asyncio.Task[None]] = set()
+        # The part for safety sets these two.
+        self.privacy: Privacy | None = None
+        self.before_call: SpendingCheck | None = None
         keys.listeners.append(lambda _: self._resting.clear())
 
     # Which models there are
@@ -274,7 +282,7 @@ class Gateway:
         tell: Tell = lambda _: None,
         only: str | None = None,
     ) -> AIMessage:
-        """Get an answer. Try again and use other models as the settings say."""
+        """Get an answer. Private details are hidden before, and put back into the answer."""
         order = await self.order()
         if only:
             order = [model for model in await self.models() if model.id == only]
@@ -284,24 +292,58 @@ class Gateway:
             raise GatewayError(f"No language model can be used. {why}")
         now = monotonic()
         usable.sort(key=lambda model: self._resting.get(model.id, 0) > now)
-        settings = self._settings.current
+        request_id = uuid7()
+        scope = str(call.conversation_id or call.reply_id or request_id)
+        labels: Labels | None = None
+        if self.privacy and self._settings.current.hide_personal:
+            messages, labels = await self.privacy.hide(scope, messages)
         size = sum(len(str(message.content)) for message in messages) // 4
-        request_id, tries = uuid7(), list[Try]()
+        if self.before_call is None:
+            return await self._ask(usable, call, request_id, messages, tools, tell, labels, size)
+        likely = usable[0].price.cost(size, LIKELY_OUTPUT, 0)
+        end_call = await self.before_call(call.assistant, call.purpose, scope, likely)
+        try:
+            return await self._ask(usable, call, request_id, messages, tools, tell, labels, size)
+        finally:
+            await self.saved()  # From now on, the real cost counts instead of the likely one.
+            end_call()
+
+    async def _ask(
+        self,
+        usable: Sequence[Model],
+        call: Call,
+        request_id: UUID,
+        messages: Sequence[BaseMessage],
+        tools: Sequence[Any],
+        tell: Tell,
+        labels: Labels | None,
+        size: int,
+    ) -> AIMessage:
+        """Try again and use other models as the settings say."""
+        settings, tries = self._settings.current, list[Try]()
         for position, model in enumerate(usable):
             for number in range(1, settings.model_tries + 1):
                 started = monotonic()
                 shown = 0
+                restorer = Restorer(labels) if labels else None
 
-                def pass_on(text: str) -> None:
+                def pass_on(text: str, restorer: Restorer | None = restorer) -> None:
                     nonlocal shown
+                    text = restorer.feed(text) if restorer else text
                     shown += len(text)
-                    tell(News(text=text))
+                    if text:
+                        tell(News(text=text))
 
                 try:
                     if size > model.context:
                         raise ModelFailedError("too_long")
                     limit = settings.model_timeout_seconds
-                    return await self._try(model, call, request_id, messages, tools, pass_on, limit)
+                    answer = await self._try(
+                        model, call, request_id, messages, tools, pass_on, limit
+                    )
+                    if restorer and (rest := restorer.end()):
+                        tell(News(text=rest))
+                    return Privacy.restore(answer, labels) if labels else answer
                 except ModelFailedError as error:
                     failure = error
                 if shown:
